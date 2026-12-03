@@ -143,6 +143,7 @@ async function chooseClass(id){
     $("meetingFilter").innerHTML='<option value="">Pilih tatap muka...</option>';
     renderAll();renderTodayClasses();return;
   }
+  meetingReportInvalidate();
   await loadMeetings();
   renderTodayClasses();
 }
@@ -297,11 +298,99 @@ async function saveAttendance(){
     await refreshTodayProgress();
     await loadAttendance();
     renderTodayClasses();
+    meetingReportInvalidate();
     if(String(profile?.role).toUpperCase()==="SUPER_ADMIN")void refreshAdminTeacherMonitor();
     alert(count+" status kehadiran berhasil disimpan untuk "+schedule.subject_name+
        " · Jam "+(schedule.slot_code||schedule.sequence_no)+".\nSetiap tatap muka dihitung terpisah.");
   }catch(err){alert("Gagal menyimpan tatap muka: "+(err.message||err))}
   finally{btn.textContent="Simpan Absensi";updateSaveInfo()}
+}
+
+
+/* Rekap Alfa berdasarkan tatap muka: 1 baris absensi per sesi jadwal, bukan per hari. */
+let meetingReportRows=[],meetingReportKey="",meetingReportLoading=false;
+function meetingReportCsvCell(value){
+ let raw=String(value??"").replace(/[\r\n\u0000-\u001f]+/g," ").trim();
+ if(/^[=+\-@]/.test(raw))raw="'"+raw;
+ return '"'+raw.replaceAll('"','""')+'"';
+}
+function meetingReportKeyNow(){
+ return [selectedClass?.class_id||"",$("meetingReportStart").value,$("meetingReportEnd").value,
+  $("meetingReportScope").value==="SUBJECT"?(selectedMeeting?.subject_id||""):"ALL"].join("|");
+}
+function meetingReportInvalidate(){
+ meetingReportRows=[];meetingReportKey="";
+ $("meetingReportDownload").disabled=true;
+ $("meetingReportRows").innerHTML='<tr><td colspan="9">Tampilkan ulang rekap kelas dan periode yang dipilih.</td></tr>';
+}
+function meetingReportFormatDate(date){
+ return new Intl.DateTimeFormat("id-ID",{day:"numeric",month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(date+"T12:00:00Z"));
+}
+async function meetingReportLoad(){
+ if(meetingReportLoading)return;
+ if(!selectedClass){$("meetingReportCaption").textContent="Pilih kelas terlebih dahulu.";return}
+ const start=$("meetingReportStart").value,end=$("meetingReportEnd").value;
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(start)||!/^\d{4}-\d{2}-\d{2}$/.test(end)||end<start){
+  $("meetingReportCaption").textContent="Tanggal rekap tidak valid.";return;
+ }
+ const subject=$("meetingReportScope").value==="SUBJECT"?selectedMeeting?.subject_id||null:null;
+ if($("meetingReportScope").value==="SUBJECT"&&!subject){
+  $("meetingReportCaption").textContent="Pilih tatap muka terlebih dahulu untuk memfilter mata pelajaran.";return;
+ }
+ const className=selectedClass.class_name,subjectName=subject?selectedMeeting.subject_name:"Semua mata pelajaran";
+ const key=meetingReportKeyNow();
+ meetingReportLoading=true;meetingReportInvalidate();
+ const btn=$("meetingReportLoad");btn.disabled=true;btn.textContent="Menghitung...";
+ $("meetingReportCaption").textContent="Menghitung catatan tatap muka yang tersimpan...";
+ try{
+  const result=await api.db.rpc("get_student_meeting_summary",{
+   p_class_id:selectedClass.class_id,p_start:start,p_end:end,p_subject_id:subject
+  });
+  if(!Array.isArray(result))throw Error("Format data rekap tidak sesuai.");
+  if(meetingReportKeyNow()!==key)return;
+  meetingReportRows=result;meetingReportKey=key;
+  $("meetingReportRows").innerHTML=result.map((r,i)=>'<tr><td>'+esc(r.roll_number??i+1)+'</td><td><strong>'+
+   esc(r.full_name)+'</strong><div class="student-sub">NIS '+esc(r.nis||"-")+' · NISN '+esc(r.nisn||"-")+'</div></td><td>'+
+   Number(r.total_meetings||0)+'</td><td>'+Number(r.hadir_count||0)+'</td><td>'+Number(r.terlambat_count||0)+
+   '</td><td>'+Number(r.izin_count||0)+'</td><td>'+Number(r.sakit_count||0)+
+   '</td><td class="meeting-report-alfa">'+Number(r.alfa_count||0)+'</td><td>'+Number(r.alfa_dates||0)+'</td></tr>').join("")||
+   '<tr><td colspan="9">Belum ada siswa aktif dalam kelas ini.</td></tr>';
+  const totalAlfa=result.reduce((sum,r)=>sum+Number(r.alfa_count||0),0);
+  const totalRecords=result.reduce((sum,r)=>sum+Number(r.total_meetings||0),0);
+  $("meetingReportCaption").textContent=className+" · "+subjectName+" · "+
+    meetingReportFormatDate(start)+" s.d. "+meetingReportFormatDate(end)+" · "+
+    result.length+" siswa · "+totalAlfa+" Alfa dari "+totalRecords+
+    " catatan tatap muka tersimpan. Data lama tidak termasuk.";
+  $("meetingReportDownload").disabled=!result.length;
+ }catch(err){$("meetingReportCaption").textContent="Gagal memuat rekap tatap muka: "+(err.message||err)}
+ finally{meetingReportLoading=false;btn.disabled=false;btn.textContent="Tampilkan"}
+}
+function meetingReportDownload(){
+ if(!meetingReportRows.length||meetingReportKey!==meetingReportKeyNow()){
+  $("meetingReportCaption").textContent="Tampilkan rekap terlebih dahulu sebelum mengunduh.";return;
+ }
+ const headings=["No","Nama Siswa","NIS","NISN","Tatap Muka Tercatat","Hadir","Terlambat","Izin","Sakit","Alfa TM","Tanggal Ada Alfa (Bukan Hari Alfa RDM)"];
+ const data=[headings,...meetingReportRows.map(r=>[
+  r.roll_number??"",r.full_name||"",r.nis||"",r.nisn?("'"+r.nisn):"",r.total_meetings||0,r.hadir_count||0,
+  r.terlambat_count||0,r.izin_count||0,r.sakit_count||0,r.alfa_count||0,r.alfa_dates||0
+ ])];
+ data.push(["CATATAN","Satu Alfa TM berarti satu pertemuan terjadwal, bukan satu hari Alfa rapor."]);
+ data.push(["CATATAN","Data historis dan kehadiran harian RDM tidak digabung otomatis."]);
+ const csv="\ufeff"+data.map(row=>row.map(meetingReportCsvCell).join(",")).join("\r\n");
+ const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
+ const a=document.createElement("a");a.href=url;
+ a.download="Rekap_Tatap_Muka_"+String(selectedClass.class_name||"Kelas").replace(/[^a-zA-Z0-9]+/g,"_")+
+ "_"+$("meetingReportStart").value+"_"+$("meetingReportEnd").value+".csv";
+ document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
+}
+function initMeetingReport(){
+ const today=localISODate();
+ $("meetingReportStart").value=today.slice(0,8)+"01";
+ $("meetingReportEnd").value=today;
+ for(const id of ["meetingReportStart","meetingReportEnd","meetingReportScope"])
+  $(id).addEventListener("change",meetingReportInvalidate);
+ $("meetingReportLoad").onclick=meetingReportLoad;
+ $("meetingReportDownload").onclick=meetingReportDownload;
 }
 
 // Laporan kelas khusus Super Admin: memakai RPC rekap existing (read only, dibatasi
@@ -475,6 +564,7 @@ $("attendanceDate").value=localISODate();
 $("classFilter").addEventListener("change",()=>chooseClass($("classFilter").value));
 $("meetingFilter").addEventListener("change",()=>{
   selectedMeeting=availableMeetings.find(m=>m.schedule_id===$("meetingFilter").value)||null;
+  meetingReportInvalidate();
   void loadAttendance();
 });
 $("attendanceDate").addEventListener("change",async()=>{
@@ -508,6 +598,7 @@ $("saveBtn").addEventListener("click",saveAttendance);
     profile=await loadProfile(user);
     applyTeacherUI();
     adminRecapInit();
+    initMeetingReport();
     initAdminTeacherMonitor();
     $("sideUserName").textContent=profile.full_name||user.email||"Pengguna";
     $("sideUserRole").textContent=formatRole(profile.role);
