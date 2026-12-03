@@ -78,6 +78,25 @@
     .admin-teacher-monitor-updated{font-size:9px;color:#728277;margin-top:10px}
     .admin-teacher-monitor-error{font-size:10px;color:#a2342a;background:#fff3f0;border:1px solid #f2cec7;padding:10px;border-radius:9px;margin-bottom:10px}
     @media(max-width:760px){.admin-teacher-monitor-stats{grid-template-columns:repeat(2,minmax(0,1fr))}#adminTeacherMonitorSearch{width:100%}}
+
+      .student-att-toolbar{grid-template-columns:.8fr .9fr 1.5fr 1fr .7fr}
+      .meeting-report-panel{background:#fff;border:1px solid #d7e8dd;border-radius:16px;padding:16px;margin:12px 0 18px}
+      .meeting-report-heading h3{font-size:15px;margin:0 0 4px;color:#075b3a}
+      .meeting-report-heading p,.meeting-report-caption,.meeting-report-note{font-size:10px;line-height:1.6;color:#587061;margin:5px 0 12px}
+      .meeting-report-note{margin:11px 0 0;background:#fff9ed;padding:10px;border-radius:8px}
+      .meeting-report-filters{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap;margin:11px 0}
+      .meeting-report-filters label{display:grid;gap:5px;font-size:10px;font-weight:800;color:#355944}
+      .meeting-report-filters input,.meeting-report-filters select{border:1px solid #cedfd4;border-radius:9px;padding:9px;font:inherit;font-size:11px}
+      .meeting-report-filters button{background:#0a7446;color:#fff;border:0;border-radius:9px;padding:10px 12px;font-size:10px;font-weight:800;cursor:pointer}
+      .meeting-report-filters button:disabled{opacity:.45;cursor:not-allowed}
+      .meeting-report-table-wrap{overflow-x:auto}
+      .meeting-report-table{width:100%;border-collapse:collapse;min-width:890px}
+      .meeting-report-table th,.meeting-report-table td{padding:9px;border-bottom:1px solid #e6efe9;text-align:right;font-size:10px}
+      .meeting-report-table th{background:#eff8f1;color:#15543a}
+      .meeting-report-table td:nth-child(2),.meeting-report-table th:nth-child(2){text-align:left}
+      .meeting-report-table .meeting-report-alfa{font-weight:800;color:#b23224}
+      @media(max-width:850px){.student-att-toolbar{grid-template-columns:1fr 1fr}}
+      @media(max-width:520px){.student-att-toolbar{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -183,7 +202,7 @@
   <section class="content">
     <header class="topbar"><div><h1>SIMANIS</h1><p id="topbarSubtitle">Sistem Informasi MA Nurul Islam · Absensi Siswa</p></div><div class="topbar-right"><strong id="headerUser">-</strong><span id="currentDate">-</span></div></header>
     <main class="main">
-      <section class="page-head"><div><h2 id="pageTitle">Absensi Siswa</h2><p id="pageSubtitle">Input dan rekap kehadiran siswa per kelas dan tanggal.</p></div></section>
+      <section class="page-head"><div><h2 id="pageTitle">Absensi Siswa</h2><p id="pageSubtitle">Input absensi per tatap muka: tanggal, kelas, mata pelajaran, dan jam terjadwal. Alfa dihitung per pertemuan.</p></div></section>
 
       <section id="todayTeacherPanel" class="today-panel teacher-only">
         <div class="today-panel-head"><div><h3>Kelas Saya Hari Ini</h3><p id="todayTeacherText">Pilih kelas untuk langsung mengisi absensi.</p></div><span id="todayTeacherBadge" class="badge">HARI INI</span></div>
@@ -199,12 +218,13 @@
 
       <div id="teacherHint" class="teacher-hint teacher-only">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5h16v14H4z"/><path d="M8 3v4M16 3v4M4 10h16"/></svg>
-        <div><b>Mode Absensi Guru</b><span>Kelas diprioritaskan berdasarkan jadwal mengajar Anda pada tanggal yang dipilih. Klik “Tandai Semua Hadir”, lalu koreksi siswa yang izin, sakit, terlambat, atau alfa.</span></div>
+        <div><b>Mode Absensi Guru</b><span>Pilih kelas dan jam tatap muka terlebih dahulu. Setiap pertemuan disimpan terpisah, kemudian koreksi siswa yang izin, sakit, terlambat, atau alfa.</span></div>
       </div>
 
       <section class="student-att-toolbar">
         <input id="attendanceDate" type="date" />
-        <select id="classFilter"><option value="">Pilih Kelas...</option></select>
+        <select id="classFilter" aria-label="Pilih kelas"><option value="">Pilih Kelas...</option></select>
+        <select id="meetingFilter" aria-label="Pilih tatap muka (mata pelajaran dan jam)"><option value="">Pilih tatap muka...</option></select>
         <input id="searchInput" type="search" placeholder="Cari nama, NIS, atau NISN..." />
         <select id="statusFilter"><option value="">Semua Status</option><option value="BELUM_DIABSEN">Belum Diabsen</option><option value="HADIR">Hadir</option><option value="TERLAMBAT">Terlambat</option><option value="IZIN">Izin</option><option value="SAKIT">Sakit</option><option value="ALFA">Alfa</option></select>
       </section>
@@ -215,17 +235,17 @@
       <section id="adminTeacherAttendanceMonitor" class="admin-teacher-monitor" hidden aria-label="Monitoring guru mengabsen siswa">
         <div class="admin-teacher-monitor-head">
           <div>
-            <h3>Monitoring Guru yang Sudah Mengabsen Siswa</h3>
+            <h3>Monitoring Guru per Tatap Muka</h3>
             <p id="adminTeacherMonitorDate">Tanggal mengikuti pilihan tanggal Absensi Siswa di atas.</p>
           </div>
           <button type="button" id="adminTeacherMonitorRefresh" class="admin-teacher-monitor-reload">Muat Ulang</button>
         </div>
-        <p class="admin-teacher-monitor-help">Status diambil dari arsip pengiriman guru, bukan absensi kehadiran guru. <b>Selesai</b> berarti semua siswa aktif di kelas tersebut sudah diberi status. Guru dengan beberapa kelas ditampilkan per kelas.</p>
+        <p class="admin-teacher-monitor-help">Status berasal dari absensi per tatap muka. <b>Selesai</b> berarti seluruh siswa pada mata pelajaran dan jam tertentu sudah diberi status. Setiap jam di jadwal dihitung terpisah.</p>
         <div class="admin-teacher-monitor-stats">
           <div><span>Guru Sudah Mengirim</span><strong id="adminMonitorTeachersSubmitted">—</strong></div>
           <div><span>Guru Tuntas Semua Kelas</span><strong id="adminMonitorTeachersComplete">—</strong></div>
-          <div><span>Pengiriman Kelas Lengkap</span><strong id="adminMonitorClassesComplete">—</strong></div>
-          <div><span>Kelas Belum Mengirim</span><strong id="adminMonitorClassesPending">—</strong></div>
+          <div><span>Tatap Muka Lengkap</span><strong id="adminMonitorClassesComplete">—</strong></div>
+          <div><span>Tatap Muka Belum Diisi</span><strong id="adminMonitorClassesPending">—</strong></div>
         </div>
         <div class="admin-teacher-monitor-filters">
           <div role="group" aria-label="Filter status pengiriman guru" class="admin-teacher-monitor-tabs">
@@ -239,7 +259,7 @@
         <div id="adminTeacherMonitorError" class="admin-teacher-monitor-error" hidden role="alert"></div>
         <div class="admin-teacher-monitor-table-wrap">
           <table class="admin-teacher-monitor-table">
-            <thead><tr><th>No.</th><th>Nama Guru</th><th>Kelas</th><th>Mata Pelajaran</th><th>Siswa Diabsen</th><th>Waktu Kirim</th><th>Status</th></tr></thead>
+            <thead><tr><th>No.</th><th>Nama Guru</th><th>Kelas</th><th>Mata Pelajaran / Jam</th><th>Siswa Diabsen</th><th>Waktu Kirim</th><th>Status</th></tr></thead>
             <tbody id="adminTeacherMonitorRows"><tr><td colspan="7" class="admin-teacher-monitor-empty">Memuat data guru...</td></tr></tbody>
           </table>
         </div>
@@ -247,8 +267,8 @@
       </section>
 
       <section id="adminRecapPanel" class="admin-recap-panel hidden" aria-label="Download Rekap Absensi Siswa Super Admin">
-        <h3>Rekap Absensi Siswa — Super Admin</h3>
-        <p>Pilih bulan dan kelas pada bagian atas untuk mengunduh rekap kehadiran siswa. Bisa juga unduh <strong>seluruh kelas sekaligus</strong> dalam satu file CSV Excel. Rekap hanya menghitung presensi yang sudah disimpan; hari tanpa catatan tidak dianggap alfa.</p>
+        <h3>Arsip Rekap Absensi Lama — Super Admin</h3>
+        <p>Rekap historis berdasarkan sistem sebelumnya. <strong>Tidak termasuk catatan tatap muka baru.</strong> Untuk Alfa per pertemuan, gunakan Rekap Tatap Muka di bawah. Hari tanpa catatan tidak otomatis Alfa.</p>
         <div class="admin-recap-row">
           <label>Bulan Rekap<input id="adminRecapMonth" type="month" aria-label="Pilih bulan rekap absensi siswa" required></label>
           <button id="adminRecapClassBtn" type="button" class="primary" disabled>⬇ Download Rekap Kelas (CSV)</button>
@@ -260,12 +280,37 @@
       </section>
 
 
+
+      <section id="meetingReportPanel" class="meeting-report-panel" aria-label="Rekap Alfa per tatap muka">
+        <div class="meeting-report-heading">
+          <div><h3>Rekap Absensi per Tatap Muka</h3><p>Setiap jadwal pelajaran dihitung 1 tatap muka. Rekap ini berbeda dari jumlah hari ketidakhadiran untuk rapor RDM.</p></div>
+        </div>
+        <div class="meeting-report-filters">
+          <label>Mulai<input type="date" id="meetingReportStart" /></label>
+          <label>Selesai<input type="date" id="meetingReportEnd" /></label>
+          <label>Cakupan<select id="meetingReportScope">
+            <option value="ALL">Semua mata pelajaran</option>
+            <option value="SUBJECT">Mata pelajaran terpilih</option>
+          </select></label>
+          <button type="button" id="meetingReportLoad">Tampilkan</button>
+          <button type="button" id="meetingReportDownload" disabled>Unduh CSV</button>
+        </div>
+        <p class="meeting-report-caption" id="meetingReportCaption" role="status">Pilih kelas dan periode untuk melihat rekap.</p>
+        <div class="meeting-report-table-wrap">
+          <table class="meeting-report-table">
+            <thead><tr><th>No</th><th>Nama Siswa</th><th>Tatap Muka Tercatat</th><th>Hadir</th><th>Terlambat</th><th>Izin</th><th>Sakit</th><th>Alfa (TM)</th><th>Tanggal Ada Alfa*</th></tr></thead>
+            <tbody id="meetingReportRows"><tr><td colspan="9">Belum ditampilkan.</td></tr></tbody>
+          </table>
+        </div>
+        <p class="meeting-report-note">*Tanggal ada Alfa = jumlah tanggal berbeda dengan minimal satu catatan Alfa, <strong>bukan otomatis jumlah hari Alfa untuk rapor</strong>. Rekap harian RDM harus diperiksa sesuai aturan madrasah. Data absensi lama tidak berubah dan tidak digabung otomatis.</p>
+      </section>
+
       <div class="quick-actions">
         <button id="markAllPresent" class="primary">Tandai Semua Hadir</button>
         <button id="markEmptyPresent">Belum → Hadir</button>
         <button id="markEmptyAbsent">Belum → Alfa</button>
         <button id="reloadBtn">Muat Ulang</button>
-        <button id="teacherRecapLinkBtn" type="button" onclick="location.href='absensi-siswa-rekap.html'">Rekap Absensi Guru</button>
+        <button id="teacherRecapLinkBtn" type="button" onclick="location.href='absensi-siswa-rekap.html'">Arsip Pengiriman Lama</button>
         <button type="button" onclick="location.href='absensi-siswa-analitik.html'">Analitik Absensi</button>
         <button type="button" onclick="location.href='absensi-siswa-laporan.html'">Laporan Bulanan</button>
         <button type="button" onclick="location.href='absensi-siswa-riwayat.html'">Riwayat Perubahan</button>
@@ -284,6 +329,6 @@
 <!-- Cache-busting khusus diagnosis white overlay V8. -->
 <script src="config.js?v=20260927-v8"></script>
 <script src="sdk-loader.js?v=20260927-v8"></script>
-<script src="absensi-siswa.js?v=20261102-superadmin-monitor-guru-v1"></script>
+<script src="absensi-siswa.js?v=20261203-tatap-muka-v1"></script>
 </body>
 </html>
