@@ -342,8 +342,64 @@ $("cancelBtn").addEventListener("click",closeAssessmentModal);
 $("assessmentForm").addEventListener("submit",saveAssessment);
 $("saveGradesBtn").addEventListener("click",saveGrades);
 $("exportExcelBtn").addEventListener("click",exportAssessmentExcel);
+$("exportRdmPreparationBtn").addEventListener("click",exportRdmPreparation);
 $("printGradesBtn").addEventListener("click",printAssessmentGrades);
 $("assessmentModal").addEventListener("click",e=>{if(e.target===$("assessmentModal"))closeAssessmentModal()});
+
+
+/* Berkas persiapan data RDM — bukan koneksi otomatis atau template resmi RDM. */
+function rdmSafeCSV(v){
+ let t=String(v??"").replace(/[\r\n\x00-\x1f]+/g," ").trim();
+ if(/^[=+@\-]/.test(t))t="'"+t;
+ return '"'+t.replaceAll('"','""')+'"';
+}
+async function exportRdmPreparation(){
+ const btn=$("exportRdmPreparationBtn");
+ if(!selectedContext){alert("Pilih kelas dan mata pelajaran lebih dahulu.");return;}
+ btn.disabled=true;btn.textContent="Menyiapkan...";
+ try{
+  // Re-fetch dari server agar nilai yang diekspor sudah tersimpan, bukan perubahan form yang belum disimpan.
+  const rows=await api.db.rpc("get_grade_semester_recap",{
+    p_class_id:selectedContext.class_id,p_subject_id:selectedContext.subject_id
+  });
+  if(!Array.isArray(rows)||!rows.length)throw Error("Data semester untuk kelas dan mata pelajaran ini tidak ditemukan.");
+  const missingNISN=rows.filter(r=>!String(r.nisn||"").trim()).length;
+  const incomplete=rows.filter(r=>!r.is_complete).length;
+  if((missingNISN||incomplete)&&!confirm("Perhatian: "+incomplete+" siswa belum memiliki seluruh nilai, "+missingNISN+" siswa belum memiliki NISN. Ekspor tetap dilanjutkan untuk pemeriksaan operator RDM?"))return;
+  // Kolom dinamis mempertahankan tiap asesmen sebagai sumber audit dan pemetaan ke kolom RDM.
+  const assessmentMap=new Map();
+  for(const row of rows){
+   for(const item of (Array.isArray(row.assessment_scores)?row.assessment_scores:[])){
+    if(item?.assessment_id&&!assessmentMap.has(item.assessment_id))
+      assessmentMap.set(item.assessment_id,{title:item.title||"Asesmen",type:item.type||"",id:item.assessment_id});
+   }
+  }
+  const assess=[...assessmentMap.values()];
+  const header=["Kelas SIMANIS","Mata Pelajaran SIMANIS","No Urut","NISN (teks)","NIS","Nama Siswa","Nilai Akhir Tertimbang (0-100)","Status Kelengkapan","Asesmen Terisi","Jumlah Asesmen",...assess.map(a=>a.type+" - "+a.title+" (skala 100)")];
+  const table=[header];
+  for(const row of rows){
+    const byId=new Map((Array.isArray(row.assessment_scores)?row.assessment_scores:[]).map(a=>[a.assessment_id,a]));
+    table.push([
+      selectedContext.class_name||"",selectedContext.subject_name||"",row.roll_number??"",
+      row.nisn||"",row.nis||"",row.full_name||"",
+      row.weighted_score??"",row.is_complete?"LENGKAP":"BELUM LENGKAP",
+      row.filled_count??0,row.assessment_count??0,
+      ...assess.map(a=>byId.get(a.id)?.normalized_score??"")
+    ]);
+  }
+  // CSV tidak diunggah ke pihak luar; periksa pemetaan nilai akhir & bobot dengan operator RDM.
+  const csv="\ufeff"+table.map(row=>row.map(rdmSafeCSV).join(",")).join("\r\n");
+  const blob=new Blob([csv],{type:"text/csv;charset=utf-8"});
+  const url=URL.createObjectURL(blob);
+  const link=document.createElement("a");link.href=url;
+  const safe=s=>String(s||"").replace(/[^a-z0-9-_]/gi,"_").slice(0,45);
+  link.download="PERSIAPAN_RDM_"+safe(selectedContext.class_name)+"_"+safe(selectedContext.subject_name)+"_"+localISODate()+".csv";
+  document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
+  $("rdmExportMessage").textContent="Ekspor disiapkan untuk "+rows.length+" siswa. Ini bukan format unggah resmi RDM dan belum mengirim data ke rdmma.nuriska.id. Gunakan bersama template resmi RDM agar NISN, nilai, dan kolom tidak tertukar.";
+ }catch(err){
+  $("rdmExportMessage").textContent="Ekspor data RDM gagal: "+(err?.message||err);
+ }finally{btn.disabled=false;btn.textContent="Ekspor Data Persiapan RDM"}
+}
 
 (async function boot(){
   try{
