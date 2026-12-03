@@ -11,6 +11,48 @@ function exportGradeExcel(){if(!gradeLedger.length){alert("Belum ada data nilai.
 function printGradeLedger(){if(!gradeLedger.length){alert("Belum ada data nilai.");return}const w=window.open("","_blank");if(!w){alert("Popup diblokir browser.");return}const subjectAvgs=gradeSubjects.map(k=>{const vals=gradeLedger.map(r=>Number(gradeVal(r,k))).filter(Number.isFinite);return vals.length?vals.reduce((a,v)=>a+v,0)/vals.length:null});const overallVals=gradeLedger.map(r=>Number(r.overall_average)).filter(Number.isFinite);const classAvg=overallVals.length?overallVals.reduce((a,v)=>a+v,0)/overallVals.length:null;const rows=gradeLedger.map((r,i)=>'<tr><td>'+(r.roll_number??i+1)+'</td><td>'+esc(r.full_name||"-")+'</td>'+gradeSubjects.map(k=>'<td>'+gradeFmt(gradeVal(r,k))+'</td>').join("")+'<td>'+gradeFmt(r.overall_average)+'</td><td>'+Number(r.complete_subjects||0)+'/'+gradeSubjects.length+'</td></tr>').join(""),avgRow='<tr><th colspan="2">Rata-rata Kelas</th>'+subjectAvgs.map(v=>'<th>'+gradeFmt(v)+'</th>').join("")+'<th>'+gradeFmt(classAvg)+'</th><th>-</th></tr>';w.document.write('<!doctype html><html><head><meta charset="utf-8"><style>body{font-family:Arial;padding:10mm}h2{text-align:center;font-size:15pt}p{text-align:center;font-size:9pt}table{width:100%;border-collapse:collapse;font-size:7.5pt}th,td{border:1px solid #bbb;padding:2mm;text-align:center}th{background:#f2f7f4}@page{size:A4 landscape;margin:8mm}</style></head><body><h2>REKAP NILAI PTS PER MATA PELAJARAN</h2><p>MA Nurul Islam Karangcempaka · '+esc(context.class_name||"-")+' · Wali Kelas: '+esc(context.teacher_name||profile.full_name||"-")+'</p><table><thead><tr><th>No</th><th>Siswa</th>'+gradeSubjects.map(k=>'<th>'+esc(k)+'</th>').join("")+'<th>Rata-rata</th><th>Lengkap</th></tr></thead><tbody>'+rows+avgRow+'</tbody></table><script>window.onload=()=>setTimeout(()=>window.print(),250)<\/script></body></html>');w.document.close()}
 
 
+
+/* Rekap baru: Alfa siswa dihitung per tatap muka, bukan hari ataupun arsip kiriman lama. */
+let waliMeetingRows=[];
+async function loadWaliMeetingSummary(){
+ const start=$("startDate").value,end=$("endDate").value;
+ $("waliMeetingInfo").textContent="Memuat catatan tatap muka...";
+ waliMeetingRows=[];
+ $("downloadWaliMeetings").disabled=true;
+ try{
+  const result=await api.db.rpc("get_student_meeting_summary",{
+   p_class_id:context.class_id,p_start:start,p_end:end,p_subject_id:null
+  });
+  if(!Array.isArray(result))throw Error("Format rekap tatap muka tidak valid.");
+  waliMeetingRows=result;
+  const total=result.reduce((n,r)=>n+Number(r.alfa_count||0),0);
+  $("waliMeetingInfo").textContent=result.length+" siswa · "+total+" Alfa tatap muka (TM) · "+fmtDate(start)+"–"+fmtDate(end);
+  $("waliMeetingRows").innerHTML=result.map((r,i)=>
+   '<tr><td>'+(r.roll_number??i+1)+'</td><td><div class="student">'+esc(r.full_name||"-")+'</div><div class="sub">NISN '+esc(r.nisn||"-")+'</div></td>'+
+   '<td class="num">'+Number(r.total_meetings||0)+'</td><td class="num">'+Number(r.hadir_count||0)+'</td>'+
+   '<td class="num">'+Number(r.terlambat_count||0)+'</td><td class="num">'+Number(r.izin_count||0)+'</td>'+
+   '<td class="num">'+Number(r.sakit_count||0)+'</td><td class="num" style="color:#b2372b;font-weight:800">'+Number(r.alfa_count||0)+'</td>'+
+   '<td class="num">'+Number(r.alfa_dates||0)+'</td></tr>'
+  ).join("")||'<tr><td colspan="9">Tidak ada siswa aktif.</td></tr>';
+  $("downloadWaliMeetings").disabled=!result.length;
+ }catch(err){
+  $("waliMeetingInfo").textContent="Rekap tatap muka gagal: "+(err.message||err);
+  $("waliMeetingRows").innerHTML='<tr><td colspan="9">Tidak dapat memuat catatan tatap muka.</td></tr>';
+ }
+}
+function downloadWaliMeetingSummary(){
+ if(!waliMeetingRows.length)return;
+ const start=$("startDate").value,end=$("endDate").value;
+ const headings=["No","Nama Siswa","NIS","NISN","Jumlah TM Tercatat","Hadir","Terlambat","Izin","Sakit","Alfa TM","Tanggal Ada Alfa (bukan hari Alfa RDM)"];
+ const records=waliMeetingRows.map(r=>[r.roll_number??"",r.full_name,r.nis||"",r.nisn?("'"+r.nisn):"",
+  r.total_meetings,r.hadir_count,r.terlambat_count,r.izin_count,r.sakit_count,r.alfa_count,r.alfa_dates]);
+ const clean=x=>{let v=String(x??"").replace(/[\r\n\u0000-\u001f]+/g," ").trim();if(/^[=+\-@]/.test(v))v="'"+v;return '"'+v.replaceAll('"','""')+'"';};
+ const csv="\ufeff"+[headings,...records,["CATATAN","Alfa tatap muka bukan jumlah hari Alfa rapor; rekap RDM memerlukan verifikasi."]].map(r=>r.map(clean).join(",")).join("\r\n");
+ const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
+ const a=document.createElement("a");a.href=url;a.download="Wali_Kelas_Alfa_Tatap_Muka_"+safeName(context.class_name)+"_"+start+"_"+end+".csv";
+ document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
+}
+
 function esc(s){return String(s??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;")}
 function formatRole(r){return(r||"-").replaceAll("_"," ")}
 function localDateID(){return new Intl.DateTimeFormat("id-ID",{timeZone:"Asia/Jakarta",weekday:"long",day:"numeric",month:"long",year:"numeric"}).format(new Date())}
@@ -77,7 +119,8 @@ async function loadReport(){
   try{
     report=await api.db.rpc("get_my_homeroom_attendance",{p_start:start,p_end:end})||{students:[],class_teachers:[],submissions:[],records:[]};
     $("classChip").textContent=`${report.class_name||context.class_name} · ${(report.students||[]).length} siswa`;
-    renderAll()
+    renderAll();
+    await loadWaliMeetingSummary();
   }catch(err){alert("Gagal memuat rekap wali kelas: "+(err.message||err))}
   finally{$("loadBtn").disabled=false;$("loadBtn").textContent="Tampilkan"}
 }
@@ -118,6 +161,7 @@ function downloadSummary(){
 
 $("startDate").value=firstDayOfMonth();$("endDate").value=localISODate();
 $("loadBtn").onclick=loadReport;
+$("downloadWaliMeetings").onclick=downloadWaliMeetingSummary;
 $("teacherFilter").onchange=renderAll;
 $("downloadDetailBtn").onclick=downloadDetail;
 $("downloadSummaryBtn").onclick=downloadSummary;
