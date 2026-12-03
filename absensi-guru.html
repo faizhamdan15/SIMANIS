@@ -107,6 +107,45 @@
     @media(max-width:1100px){.attendance-analytics-summary{grid-template-columns:repeat(3,minmax(0,1fr))}}
     @media(max-width:800px){.attendance-analytics-panels{grid-template-columns:1fr}}
     @media(max-width:570px){.attendance-analytics-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.attendance-analytics-controls{width:100%}.attendance-analytics-controls input{flex:1;min-width:0}.att-break-row{grid-template-columns:75px minmax(0,1fr) 28px}}
+
+     /* Izin tidak mengajar: pengajuan guru dan persetujuan petugas */
+     #teachingLeaveFormArea[hidden],#teachingLeaveError[hidden]{display:none!important}
+     .teaching-leave{background:#fff;border:1px solid #d7e9de;border-radius:17px;padding:19px;margin:0 0 18px}
+     .teaching-leave-title,.teaching-leave-topline{display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px;margin-bottom:14px}
+     .teaching-leave-title h3{font-size:17px;color:#085a3b;margin:0 0 5px}
+     .teaching-leave-title p{font-size:11px;color:#6c7e73;line-height:1.5;margin:0}
+     .teaching-leave-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+     .teaching-leave-grid label{display:flex;flex-direction:column;gap:6px;color:#315846;font-size:11px;font-weight:800}
+     .teaching-leave-grid select,.teaching-leave-grid input,.teaching-leave-grid textarea,.teaching-leave-filters select{width:100%;border:1px solid #cbded3;border-radius:10px;padding:10px;background:#fff;color:#184e35;font:inherit;font-size:11px}
+     .teaching-leave-grid textarea{resize:vertical;min-height:80px}
+     .teaching-leave-reason{grid-column:1/-1}
+     .teaching-leave-form-actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:11px 0 21px}
+     .teaching-leave-form-actions span{font-size:11px;color:#8b432c}
+     .teaching-leave-btn{border:1px solid #0b7347;border-radius:10px;background:#087344;color:white;padding:10px 14px;font-size:11px;font-weight:800;cursor:pointer}
+     .teaching-leave-btn.secondary{background:#fff;color:#075b3a;border-color:#c8dacc}
+     .teaching-leave-btn:disabled{opacity:.6;cursor:wait}
+     .teaching-leave-topline{align-items:center;margin-bottom:9px}
+     .teaching-leave-topline strong{font-size:13px;color:#174d35}
+     .teaching-leave-filters{display:flex;gap:8px;align-items:center;font-size:10px;font-weight:700;color:#587064}
+     .teaching-leave-filters select{width:auto;min-width:126px}
+     .teaching-leave-rows{display:grid;gap:9px}
+     .teaching-leave-item{border:1px solid #e0ebe4;border-radius:12px;background:#fbfdfb;padding:12px 14px}
+     .teaching-leave-item-head{display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap}
+     .teaching-leave-item h4{font-size:12px;color:#174d35;margin:0}
+     .teaching-leave-item p{font-size:11px;line-height:1.6;color:#546d5d;margin:7px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+     .teaching-leave-meta{font-size:10px;color:#718577;line-height:1.5;margin-top:5px}
+     .teaching-leave-status{font-size:9px;font-weight:800;border-radius:999px;padding:6px 9px;white-space:nowrap;background:#fff1cf;color:#795200}
+     .teaching-leave-status.DISETUJUI{background:#dff4e7;color:#126339}
+     .teaching-leave-status.DITOLAK{background:#ffe8e4;color:#9c3827}
+     .teaching-leave-status.DIBATALKAN{background:#edf0ef;color:#65766a}
+     .teaching-leave-item-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:9px}
+     .teaching-leave-item-actions button{border:1px solid #c7ded0;background:#fff;color:#075b3a;padding:7px 11px;border-radius:8px;font-size:10px;font-weight:800;cursor:pointer}
+     .teaching-leave-item-actions button.deny,.teaching-leave-item-actions button.cancel{color:#a0382b;border-color:#eac7c0}
+     .teaching-leave-note{font-size:10px;line-height:1.6;color:#777964;background:#fff9ec;border:1px solid #f2e9d3;border-radius:9px;padding:10px;margin:13px 0 0}
+     .teaching-leave-alert{padding:10px;background:#fff0ed;color:#a0372b;border-radius:9px;font-size:11px;margin-bottom:9px}
+     .teaching-leave-empty{font-size:11px;padding:15px;color:#718075;text-align:center}
+     @media(max-width:750px){.teaching-leave-grid{grid-template-columns:1fr 1fr}}
+     @media(max-width:520px){.teaching-leave-grid{grid-template-columns:1fr}.teaching-leave{padding:13px}}
 </style>
 </head>
 <body>
@@ -132,6 +171,44 @@
         <strong>Absensi guru wajib menggunakan scanner kartu</strong>
         Silakan scan kartu pada perangkat scanner madrasah untuk absen masuk dan pulang. Halaman ini hanya menampilkan hasil kehadiran. Jika terdapat kendala pemindaian, hubungi petugas TU.
       </div>
+            <section id="teachingLeavePanel" class="teaching-leave" aria-label="Pengajuan izin tidak mengajar">
+        <div class="teaching-leave-title">
+          <div><h3>Pengajuan Izin Tidak Mengajar</h3>
+          <p>Ajukan izin sakit atau kegiatan lain, kemudian pantau proses persetujuannya secara transparan.</p></div>
+          <button id="teachingLeaveRefresh" class="teaching-leave-btn secondary" type="button">Muat Ulang</button>
+        </div>
+        <div id="teachingLeaveFormArea" hidden>
+          <form id="teachingLeaveForm">
+            <div class="teaching-leave-grid">
+              <label>Jenis Izin <select id="teachingLeaveType" required>
+                <option value="SAKIT">Sakit</option>
+                <option value="KEGIATAN_MADRASAH">Kegiatan Madrasah</option>
+                <option value="KEGIATAN_LAIN">Kegiatan Lain</option>
+                <option value="KEPERLUAN_PRIBADI">Keperluan Pribadi</option>
+              </select></label>
+              <label>Tanggal Mulai <input id="teachingLeaveStart" type="date" required></label>
+              <label>Tanggal Selesai <input id="teachingLeaveEnd" type="date" required></label>
+              <label class="teaching-leave-reason">Alasan / Keterangan <textarea id="teachingLeaveReason" rows="3" minlength="10" maxlength="1500" required placeholder="Jelaskan alasan tidak dapat mengajar, misalnya sakit atau menghadiri kegiatan di luar madrasah."></textarea></label>
+            </div>
+            <div class="teaching-leave-form-actions">
+              <button type="submit" id="teachingLeaveSubmit" class="teaching-leave-btn">Kirim Pengajuan</button>
+              <span id="teachingLeaveFormStatus" role="status"></span>
+            </div>
+          </form>
+        </div>
+        <div class="teaching-leave-topline">
+          <strong id="teachingLeaveListTitle">Riwayat Pengajuan</strong>
+          <div class="teaching-leave-filters">
+            <label for="teachingLeaveFilter">Status</label>
+            <select id="teachingLeaveFilter"><option value="ALL">Semua</option><option value="MENUNGGU">Menunggu</option><option value="DISETUJUI">Disetujui</option><option value="DITOLAK">Ditolak</option><option value="DIBATALKAN">Dibatalkan</option></select>
+          </div>
+        </div>
+        <div id="teachingLeaveError" class="teaching-leave-alert" hidden role="alert"></div>
+        <div id="teachingLeaveRows" class="teaching-leave-rows" aria-live="polite">
+          <p class="teaching-leave-empty">Memuat data pengajuan izin...</p>
+        </div>
+        <p class="teaching-leave-note">Pengajuan izin tidak otomatis mengganti catatan absensi scanner. Setelah disetujui, petugas mengelola status kehadiran melalui menu Kelola Absensi jika diperlukan. Pengajuan yang masih menunggu dapat dibatalkan oleh guru.</p>
+      </section>
       <section id="staffWorkPanel" class="staff-work-panel hidden" aria-label="Pengaturan jadwal kerja harian">
         <h3>Jadwal Kerja Harian Tata Usaha / Staf</h3>
         <p><strong>Jadwal standar TU:</strong> Sabtu, Ahad, Senin, Selasa, Rabu, dan Kamis pukul <strong>07.00–12.30 WIB</strong>; <strong>Jumat libur</strong>. Pilih staf dan simpan jadwal sejak tanggal yang ditentukan. Tanpa jadwal mata pelajaran. Riwayat tanggal sebelumnya tidak diubah.</p>
@@ -260,6 +337,6 @@
   </div><div class="modal-actions"><button type="button" id="clearBtn" class="secondary-btn">Hapus Catatan</button><button type="button" id="cancelBtn" class="secondary-btn">Batal</button><button type="submit" id="saveBtn" class="primary-btn" style="width:auto">Simpan</button></div></form>
 </div></div>
 
-<script src="config.js"></script><script src="sdk-loader.js"></script><script src="absensi-guru.js?v=20261103-stats-v1"></script>
+<script src="config.js"></script><script src="sdk-loader.js"></script><script src="absensi-guru.js?v=20261203-izin-tidak-mengajar-v1"></script>
 </body>
 </html>
