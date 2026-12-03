@@ -5,6 +5,8 @@ let rows = [];
 let selectedClass = null;
 let personalSchedule = [];
 let todayProgress = new Map();
+let meetingProgress = new Map();
+let availableMeetings = [], selectedMeeting = null;
 let isTeacherMode = false;
 
 function esc(s){return String(s??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;")}
@@ -58,23 +60,22 @@ function classMomentState(group){
   if(upcoming[0]&&upcoming[0].class_id===group.class_id)return"next-class";
   return"";
 }
+
 async function refreshTodayProgress(){
-  todayProgress=new Map();
-  if(!isTeacherMode)return;
-  const groups=scheduleGroups();
-  await Promise.all(groups.map(async g=>{
-    const cls=classes.find(c=>c.class_id===g.class_id);
-    if(!cls)return;
-    try{
-      const data=await api.db.rpc("get_class_attendance_by_date",{p_class_id:g.class_id,p_date:$("attendanceDate").value})||[];
-      const marked=data.filter(r=>r.attendance_status&&r.attendance_status!=="BELUM_DIABSEN").length;
-      todayProgress.set(g.class_id,{total:data.length,marked,complete:data.length>0&&marked>=data.length});
-    }catch(err){
-      console.warn("Progress absensi gagal dimuat:",g.class_name,err);
-      todayProgress.set(g.class_id,{total:Number(cls.student_count||0),marked:0,complete:false});
+  todayProgress=new Map();meetingProgress=new Map();
+  if(!isTeacherMode||!api)return;
+  try{
+    const data=await api.db.rpc("get_student_meeting_progress",{p_date:$("attendanceDate").value})||[];
+    for(const item of data){
+      meetingProgress.set(item.schedule_id,item);
+      if(!todayProgress.has(item.class_id))todayProgress.set(item.class_id,{total:0,marked:0,complete:false});
+      const p=todayProgress.get(item.class_id);
+      p.total+=Number(item.total_students||0);p.marked+=Number(item.marked_count||0);
     }
-  }));
+    for(const p of todayProgress.values())p.complete=p.total>0&&p.marked>=p.total;
+  }catch(err){console.warn("Progress tatap muka gagal dimuat:",err)}
 }
+
 function renderTodayClasses(){
   if(!isTeacherMode)return;
   const groups=scheduleGroups();
@@ -133,19 +134,57 @@ async function loadClasses(){
   renderTodayClasses();
 }
 
+
 async function chooseClass(id){
   selectedClass=classes.find(c=>c.class_id===id)||null;
   adminRecapUpdateLinks();
-  if(!selectedClass){rows=[];renderAll();renderTodayClasses();return}
-  await loadAttendance();
+  if(!selectedClass){
+    availableMeetings=[];selectedMeeting=null;rows=[];
+    $("meetingFilter").innerHTML='<option value="">Pilih tatap muka...</option>';
+    renderAll();renderTodayClasses();return;
+  }
+  await loadMeetings();
   renderTodayClasses();
 }
+async function loadMeetings(){
+  availableMeetings=[];selectedMeeting=null;rows=[];
+  $("meetingFilter").disabled=true;
+  $("meetingFilter").innerHTML='<option value="">Memuat tatap muka...</option>';
+  const date=$("attendanceDate").value;
+  try{
+    const result=await api.db.rpc("get_student_meetings_for_class",{
+       p_class_id:selectedClass.class_id,p_date:date
+    });
+    availableMeetings=Array.isArray(result)?result:[];
+    $("meetingFilter").innerHTML='<option value="">Pilih tatap muka...</option>'+
+      availableMeetings.map(m=>'<option value="'+esc(m.schedule_id)+'">Jam '+esc(m.slot_code||m.sequence_no||"")+
+        ' · '+esc(m.subject_name)+' · '+esc(m.teacher_name)+" ("+esc(String(m.start_time||"").slice(0,5))+"–"+
+        esc(String(m.end_time||"").slice(0,5))+')</option>').join("");
+    $("meetingFilter").disabled=!availableMeetings.length;
+    const unfinished=availableMeetings.find(m=>{
+      const p=meetingProgress.get(m.schedule_id);
+      return !p||Number(p.marked_count||0)<Number(p.total_students||0);
+    });
+    selectedMeeting=unfinished||availableMeetings[0]||null;
+    $("meetingFilter").value=selectedMeeting?.schedule_id||"";
+    await loadAttendance();
+  }catch(err){
+    $("meetingFilter").innerHTML='<option value="">Gagal memuat jadwal</option>';
+    renderAll();setSaveMessage("Gagal memuat tatap muka: "+(err.message||err),"warn");
+  }
+}
 async function loadAttendance(){
-  if(!selectedClass)return;
-  const d=$("attendanceDate").value;
-  setSaveMessage("Memuat data absensi...","warn");
-  rows=await api.db.rpc("get_class_attendance_by_date",{p_class_id:selectedClass.class_id,p_date:d})||[];
-  renderAll()
+  rows=[];
+  if(!selectedClass||!selectedMeeting){
+    renderAll();
+    setSaveMessage("Tidak ada tatap muka terjadwal untuk kelas dan tanggal ini.","warn");
+    return;
+  }
+  setSaveMessage("Memuat absensi tatap muka...","warn");
+  rows=await api.db.rpc("get_student_meeting_roster",{
+    p_schedule_id:selectedMeeting.schedule_id,p_date:$("attendanceDate").value
+  })||[];
+  renderAll();
 }
 
 // Pengurutan nama A–Z menggunakan aturan bahasa Indonesia.
@@ -175,16 +214,27 @@ function classScheduleText(classId){
   if(!items.length)return"";
   return items.map(x=>`${x.subject_name||"Mapel"} · ${x.slot_code||""} ${String(x.start_time||"").slice(0,5)}–${String(x.end_time||"").slice(0,5)}`).join(" | ");
 }
+
 function renderClassInfo(){
-  if(!selectedClass){$("classInfo").innerHTML='<div><strong>Pilih kelas untuk mulai absensi</strong><br><span>Daftar kelas menyesuaikan hak akses akun.</span></div>';return}
-  const sched=isTeacherMode?classScheduleText(selectedClass.class_id):"";
-  $("classInfo").innerHTML=`<div><strong>${esc(selectedClass.class_name)}</strong><br><span>${sched?esc(sched)+" · ":""}Wali kelas: ${esc(selectedClass.homeroom_teacher||"Belum ditentukan")} · ${selectedClass.student_count} siswa · ${selectedClass.can_manage?"Dapat mengelola":"Mode lihat saja"}</span></div><span>${esc($("attendanceDate").value)}</span>`
+  if(!selectedClass){
+    $("classInfo").innerHTML='<div><strong>Pilih kelas untuk mulai absensi</strong><br><span>Setiap pertemuan dicatat terpisah.</span></div>';
+    return;
+  }
+  const sched=selectedMeeting
+    ? selectedMeeting.subject_name+" · Jam "+(selectedMeeting.slot_code||selectedMeeting.sequence_no)+
+      " ("+String(selectedMeeting.start_time||"").slice(0,5)+"–"+String(selectedMeeting.end_time||"").slice(0,5)+")"
+    : "Tidak ada tatap muka terjadwal untuk tanggal ini";
+  $("classInfo").innerHTML='<div><strong>'+esc(selectedClass.class_name)+
+    ' — '+esc(sched)+'</strong><br><span>Guru: '+esc(selectedMeeting?.teacher_name||"-")+
+    ' · Wali kelas: '+esc(selectedClass.homeroom_teacher||"-")+
+    ' · 1 Alfa = 1 tatap muka. Data harian lama tetap terpisah.</span></div><span>'+esc($("attendanceDate").value)+'</span>';
 }
-function rowControls(r){const disabled=selectedClass?.can_manage?"":"disabled";const status=r.attendance_status||"BELUM_DIABSEN";return `<select data-field="status" data-id="${r.enrollment_id}" ${disabled}>${statusOptions(status)}</select>`}
+
+function rowControls(r){const disabled=selectedClass?.can_manage&&selectedMeeting?"":"disabled";const status=r.attendance_status||"BELUM_DIABSEN";return `<select data-field="status" data-id="${r.enrollment_id}" ${disabled}>${statusOptions(status)}</select>`}
 function renderTable(){
   const data=filteredRows();
   if(!data.length){$("attendanceBody").innerHTML='<tr><td colspan="7"><div class="empty-state">Tidak ada siswa yang cocok.</div></td></tr>';$("attendanceCards").innerHTML='<div class="empty-state">Tidak ada siswa yang cocok.</div>';return}
-  const disabled=selectedClass?.can_manage?"":"disabled";
+  const disabled=selectedClass?.can_manage&&selectedMeeting?"":"disabled";
   $("attendanceBody").innerHTML=data.map((r,i)=>`<tr><td>${r.roll_number??"-"}</td><td><div class="student-name">${esc(r.full_name)}</div><div class="student-sub">NIS ${esc(r.nis||"-")} · NISN ${esc(r.nisn||"-")}</div></td><td>${esc(r.gender||"-")}</td><td>${rowControls(r)}<div style="margin-top:4px"><span class="st-badge st-${r.attendance_status}">${statusLabel(r.attendance_status)}</span></div></td><td><input data-field="arrival" data-id="${r.enrollment_id}" type="time" value="${esc(r.arrival_time||"")}" ${disabled}></td><td><input data-field="late" data-id="${r.enrollment_id}" type="number" min="0" value="${Number(r.late_minutes||0)}" style="width:70px" ${disabled}></td><td><input data-field="note" data-id="${r.enrollment_id}" type="text" value="${esc(r.note||"")}" placeholder="Catatan" ${disabled}></td></tr>`).join("");
   $("attendanceCards").innerHTML=data.map((r,i)=>`<article class="student-att-card"><div class="top"><div><h4>${esc(r.full_name)}</h4><p>No. ${r.roll_number??"-"} · NIS ${esc(r.nis||"-")}</p></div><span class="st-badge st-${r.attendance_status}">${statusLabel(r.attendance_status)}</span></div><div class="fields"><label><span>Status</span>${rowControls(r)}</label><label><span>Jam Datang</span><input data-field="arrival" data-id="${r.enrollment_id}" type="time" value="${esc(r.arrival_time||"")}" ${disabled}></label><label><span>Terlambat (menit)</span><input data-field="late" data-id="${r.enrollment_id}" type="number" min="0" value="${Number(r.late_minutes||0)}" ${disabled}></label><label class="full"><span>Catatan</span><input data-field="note" data-id="${r.enrollment_id}" type="text" value="${esc(r.note||"")}" ${disabled}></label></div></article>`).join("");
   bindRowInputs()
@@ -209,17 +259,17 @@ function bindRowInputs(){
 }
 function setSaveMessage(text,state=""){const outer=$("saveInfo"),dot=$("saveDot");const span=outer.querySelector("span");if(span)span.textContent=text;dot.className="save-dot"+(state?" "+state:"")}
 function updateSaveInfo(){
-  if(!selectedClass){setSaveMessage("Belum ada kelas dipilih.");return}
+  if(!selectedClass||!selectedMeeting){setSaveMessage("Pilih kelas dan tatap muka terlebih dahulu.","warn");$("saveBtn").disabled=true;$("markAllPresent").disabled=true;$("markEmptyPresent").disabled=true;$("markEmptyAbsent").disabled=true;return}
   const marked=rows.filter(r=>r.attendance_status!=="BELUM_DIABSEN").length;
   const complete=rows.length>0&&marked===rows.length;
   setSaveMessage(`${selectedClass.class_name} · ${marked}/${rows.length} siswa memiliki status · ${selectedClass.can_manage?(complete?"lengkap & siap disimpan":"masih ada yang belum diabsen"):"mode lihat saja"}`,complete?"good":"warn");
-  const disabled=!selectedClass.can_manage;
+  const disabled=!selectedClass.can_manage||!selectedMeeting;
   $("saveBtn").disabled=disabled;$("markAllPresent").disabled=disabled;$("markEmptyPresent").disabled=disabled;$("markEmptyAbsent").disabled=disabled
 }
 function renderAll(){renderStats();renderClassInfo();renderTable();updateSaveInfo()}
 
 function markRows(mode){
-  if(!selectedClass?.can_manage)return;
+  if(!selectedClass?.can_manage||!selectedMeeting)return;
   rows.forEach(r=>{
     if(mode==="ALL_PRESENT"||r.attendance_status==="BELUM_DIABSEN"){
       r.attendance_status=mode==="EMPTY_ABSENT"?"ALFA":"HADIR";
@@ -230,36 +280,29 @@ function markRows(mode){
   renderAll()
 }
 
+
 async function saveAttendance(){
-  if(!selectedClass?.can_manage)return;
-  const items=rows.filter(r=>r.attendance_status!=="BELUM_DIABSEN").map(r=>({enrollment_id:r.enrollment_id,status:r.attendance_status,arrival_time:r.arrival_time||null,late_minutes:Number(r.late_minutes||0),note:r.note||null}));
+  if(!selectedClass?.can_manage||!selectedMeeting)return;
+  const items=rows.filter(r=>r.attendance_status!=="BELUM_DIABSEN").map(r=>({
+    enrollment_id:r.enrollment_id,status:r.attendance_status,arrival_time:r.arrival_time||null,
+    late_minutes:Number(r.late_minutes||0),note:r.note||null
+  }));
   if(!items.length){alert("Belum ada status absensi yang dipilih.");return}
+  const schedule=selectedMeeting;
   const btn=$("saveBtn");btn.disabled=true;btn.textContent="Menyimpan...";
   try{
-    const count=await api.db.rpc("save_class_student_attendance",{p_class_id:selectedClass.class_id,p_date:$("attendanceDate").value,p_items:items});
-    let archived=true;
-    if(isTeacherMode){
-      try{
-        await api.db.rpc("archive_teacher_class_attendance",{
-          p_class_id:selectedClass.class_id,
-          p_date:$("attendanceDate").value,
-          p_items:items
-        });
-      }catch(archiveErr){
-        archived=false;
-        console.warn("Arsip absensi untuk wali kelas gagal:",archiveErr);
-      }
-    }
-    await loadAttendance();
+    const count=await api.db.rpc("save_student_meeting_attendance",{
+      p_schedule_id:schedule.schedule_id,p_date:$("attendanceDate").value,p_items:items
+    });
     await refreshTodayProgress();
+    await loadAttendance();
     renderTodayClasses();
-    alert(archived
-      ?`${count} data absensi berhasil disimpan.`
-      :`${count} data absensi berhasil disimpan.\n\nCatatan: arsip rekap Wali Kelas belum berhasil dicatat. Pastikan SQL Wali Kelas V1 sudah dijalankan.`);
-  }catch(err){alert("Gagal menyimpan absensi: "+(err.message||err))}
+    if(String(profile?.role).toUpperCase()==="SUPER_ADMIN")void refreshAdminTeacherMonitor();
+    alert(count+" status kehadiran berhasil disimpan untuk "+schedule.subject_name+
+       " · Jam "+(schedule.slot_code||schedule.sequence_no)+".\nSetiap tatap muka dihitung terpisah.");
+  }catch(err){alert("Gagal menyimpan tatap muka: "+(err.message||err))}
   finally{btn.textContent="Simpan Absensi";updateSaveInfo()}
 }
-
 
 // Laporan kelas khusus Super Admin: memakai RPC rekap existing (read only, dibatasi
 // akses kelas pada server). Tidak menghitung hari tanpa catatan sebagai ALFA.
@@ -430,6 +473,10 @@ function adminRecapInit(){
 
 $("attendanceDate").value=localISODate();
 $("classFilter").addEventListener("change",()=>chooseClass($("classFilter").value));
+$("meetingFilter").addEventListener("change",()=>{
+  selectedMeeting=availableMeetings.find(m=>m.schedule_id===$("meetingFilter").value)||null;
+  void loadAttendance();
+});
 $("attendanceDate").addEventListener("change",async()=>{
    if(String(profile?.role).toUpperCase()==="SUPER_ADMIN")void refreshAdminTeacherMonitor();
   await refreshTodayProgress();
@@ -443,7 +490,7 @@ $("attendanceDate").addEventListener("change",async()=>{
       if(classes.some(c=>c.class_id===id)){$("classFilter").value=id;await chooseClass(id);return}
     }
   }
-  await loadAttendance();
+  await chooseClass(selectedClass?.class_id||"");
 });
 $("searchInput").addEventListener("input",renderTable);
 $("statusFilter").addEventListener("change",renderTable);
@@ -535,14 +582,14 @@ async function refreshAdminTeacherMonitor(){
   try{
     const date=$("attendanceDate").value||localISODate();
     if(!/^\d{4}-\d{2}-\d{2}$/.test(date))throw Error("Tanggal absensi tidak valid.");
-    const result=await api.db.rpc("superadmin_student_attendance_teacher_status",{p_date:date});
+    const result=await api.db.rpc("superadmin_student_meeting_monitor",{p_date:date});
     if(!Array.isArray(result))throw Error("Format data pengiriman absensi tidak sesuai.");
     // Jangan tampilkan hasil tanggal lama jika tanggal berubah selama permintaan berlangsung.
     if($("attendanceDate").value!==date)return;
     adminTeacherMonitorData=result;
     $("adminTeacherMonitorDate").textContent="Tanggal absensi: "+new Intl.DateTimeFormat("id-ID",{day:"numeric",month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(date+"T12:00:00Z"));
     renderAdminTeacherMonitor();
-    $("adminTeacherMonitorUpdated").textContent="Diperbarui "+adminTeacherMonitorWib(new Date().toISOString())+" · Rekap guru per kelas yang terjadwal.";
+    $("adminTeacherMonitorUpdated").textContent="Diperbarui "+adminTeacherMonitorWib(new Date().toISOString())+" · Rekap guru per tatap muka (mata pelajaran dan jam).";
   }catch(err){
     $("adminTeacherMonitorError").textContent="Gagal memuat laporan guru: "+(err?.message||String(err));
     $("adminTeacherMonitorError").hidden=false;
