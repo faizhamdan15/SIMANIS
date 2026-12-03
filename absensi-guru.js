@@ -457,7 +457,7 @@ async function initMonthlyRecap(){
 $("attendanceDate").value=todayYMD();
 $("attendanceDate").onchange=loadAttendance;$("searchInput").oninput=render;$("scheduleFilter").onchange=render;$("statusFilter").onchange=render;$("attendanceStatus").onchange=toggleTimeFields;$("closeModalBtn").onclick=closeModal;$("cancelBtn").onclick=closeModal;$("attendanceForm").onsubmit=saveAttendance;$("clearBtn").onclick=clearAttendance;$("attendanceModal").onclick=e=>{if(e.target===$("attendanceModal"))closeModal()};
 
-(async function boot(){try{api=await window.simanisReady;const session=await api.auth.getSession();if(!session){location.replace("index.html");return}const user=await api.auth.getUser();if(!user){location.replace("index.html");return}profile=await loadProfile(user);$("scannerOnlyNotice").hidden=isAdmin();$("sideUserName").textContent=profile.full_name||user.email||"Pengguna";$("sideUserRole").textContent=formatRole(profile.role);$("headerUser").textContent=profile.full_name||user.email||"Pengguna";$("currentDate").textContent=localDateID();if(!isAdmin()){$("clearBtn").classList.add("hidden")}await initStaffWorkPanel();await initMonthlyRecap();initTeacherAttendanceStatistics();await loadMenu();await loadAttendance();setInterval(()=>{if(document.visibilityState==="visible"&&$("attendanceDate").value===todayYMD())loadAttendance()},5000);$("logoutBtn").onclick=async()=>{await api.auth.signOut();location.replace("index.html")}}catch(err){console.error(err);alert("Absensi Guru gagal dimuat: "+(err.message||err))}finally{$("loading").classList.add("hidden")}})();
+(async function boot(){try{api=await window.simanisReady;const session=await api.auth.getSession();if(!session){location.replace("index.html");return}const user=await api.auth.getUser();if(!user){location.replace("index.html");return}profile=await loadProfile(user);$("scannerOnlyNotice").hidden=isAdmin();$("sideUserName").textContent=profile.full_name||user.email||"Pengguna";$("sideUserRole").textContent=formatRole(profile.role);$("headerUser").textContent=profile.full_name||user.email||"Pengguna";$("currentDate").textContent=localDateID();if(!isAdmin()){$("clearBtn").classList.add("hidden")}await initStaffWorkPanel();await initMonthlyRecap();initTeacherAttendanceStatistics();await loadMenu();await initTeachingLeave();await loadAttendance();setInterval(()=>{if(document.visibilityState==="visible"&&$("attendanceDate").value===todayYMD())loadAttendance()},5000);$("logoutBtn").onclick=async()=>{await api.auth.signOut();location.replace("index.html")}}catch(err){console.error(err);alert("Absensi Guru gagal dimuat: "+(err.message||err))}finally{$("loading").classList.add("hidden")}})();
 
 
 /* Grafik statistik: tetap read-only, tidak menambahkan jalur check-in mandiri. */
@@ -545,4 +545,110 @@ function initTeacherAttendanceStatistics(){
  setInterval(()=>{
   if(document.visibilityState==="visible"&&input.value===todayYMD().slice(0,7))void refreshTeacherAttendanceStatistics();
  },60000);
+}
+
+
+/* Pengajuan izin tidak mengajar (tidak mengubah presensi hasil scanner). */
+let teachingLeaveRecords=[],teachingLeaveIsReviewer=false,teachingLeaveBusy=false;
+const TEACHING_LEAVE_TYPE={SAKIT:"Sakit",KEGIATAN_MADRASAH:"Kegiatan Madrasah",KEGIATAN_LAIN:"Kegiatan Lain",KEPERLUAN_PRIBADI:"Keperluan Pribadi"};
+const TEACHING_LEAVE_STATUS={MENUNGGU:"Menunggu",DISETUJUI:"Disetujui",DITOLAK:"Ditolak",DIBATALKAN:"Dibatalkan"};
+function leaveDateID(s){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(String(s||"")))return "-";
+ return new Intl.DateTimeFormat("id-ID",{day:"numeric",month:"short",year:"numeric",timeZone:"UTC"}).format(new Date(s+"T12:00:00Z"));
+}
+function leaveCreatedWIB(s){
+ if(!s)return "-";
+ return new Intl.DateTimeFormat("id-ID",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit",timeZone:"Asia/Jakarta"}).format(new Date(s))+" WIB";
+}
+function renderTeachingLeave(){
+ const filter=$("teachingLeaveFilter").value;
+ const records=teachingLeaveRecords.filter(x=>filter==="ALL"||x.status===filter);
+ $("teachingLeaveListTitle").textContent=teachingLeaveIsReviewer?"Daftar Pengajuan Guru ("+records.length+")":"Riwayat Pengajuan Saya ("+records.length+")";
+ $("teachingLeaveRows").innerHTML=records.length?records.map(r=>{
+   const owner=r.requested_by===profile.id;
+   const canReview=teachingLeaveIsReviewer&&r.status==="MENUNGGU"&&!owner;
+   const status=TEACHING_LEAVE_STATUS[r.status]||r.status;
+   const note=r.review_note?'<p><b>Catatan peninjau:</b> '+esc(r.review_note)+'</p>':"";
+   const actions=r.status==="MENUNGGU"?(canReview?
+      '<div class="teaching-leave-item-actions"><button type="button" data-leave-review="'+esc(r.id)+'" data-decision="DISETUJUI">Setujui</button><button type="button" class="deny" data-leave-review="'+esc(r.id)+'" data-decision="DITOLAK">Tolak</button></div>':
+      owner?'<div class="teaching-leave-item-actions"><button type="button" class="cancel" data-leave-cancel="'+esc(r.id)+'">Batalkan Pengajuan</button></div>':""):"";
+   const title=teachingLeaveIsReviewer?esc(r.teacher_name)+" · "+esc(TEACHING_LEAVE_TYPE[r.leave_type]||r.leave_type):esc(TEACHING_LEAVE_TYPE[r.leave_type]||r.leave_type);
+   return '<article class="teaching-leave-item"><div class="teaching-leave-item-head"><h4>'+title+'</h4><span class="teaching-leave-status '+esc(r.status)+'">'+esc(status)+'</span></div>'+
+     '<div class="teaching-leave-meta">'+esc(leaveDateID(r.start_date))+' – '+esc(leaveDateID(r.end_date))+' · Diajukan '+esc(leaveCreatedWIB(r.created_at))+'</div>'+
+     '<p>'+esc(r.reason)+'</p>'+note+actions+'</article>';
+ }).join(""):'<p class="teaching-leave-empty">Belum ada pengajuan untuk status yang dipilih.</p>';
+ $("teachingLeaveRows").querySelectorAll("[data-leave-cancel]").forEach(b=>b.onclick=()=>cancelTeachingLeave(b.dataset.leaveCancel));
+ $("teachingLeaveRows").querySelectorAll("[data-leave-review]").forEach(b=>b.onclick=()=>reviewTeachingLeave(b.dataset.leaveReview,b.dataset.decision));
+}
+async function refreshTeachingLeave(){
+ if(teachingLeaveBusy)return;
+ teachingLeaveBusy=true;
+ $("teachingLeaveError").hidden=true;
+ const btn=$("teachingLeaveRefresh");btn.disabled=true;
+ try{
+  const result=await api.db.select("teacher_teaching_leave_requests","select=*&order=created_at.desc&limit=200");
+  if(!Array.isArray(result))throw Error("Format daftar izin tidak sesuai.");
+  teachingLeaveRecords=result;
+  renderTeachingLeave();
+ }catch(err){
+  $("teachingLeaveError").hidden=false;
+  $("teachingLeaveError").textContent="Gagal memuat izin guru: "+(err?.message||err);
+ }finally{teachingLeaveBusy=false;btn.disabled=false}
+}
+async function submitTeachingLeave(e){
+ e.preventDefault();
+ const btn=$("teachingLeaveSubmit"),msg=$("teachingLeaveFormStatus");
+ const start=$("teachingLeaveStart").value,end=$("teachingLeaveEnd").value;
+ const reason=$("teachingLeaveReason").value.trim();
+ if(!start||!end||end<start){msg.textContent="Tanggal selesai tidak boleh sebelum tanggal mulai.";return}
+ const days=Math.round((new Date(end+"T12:00:00Z")-new Date(start+"T12:00:00Z"))/86400000);
+ if(days>30){msg.textContent="Maksimal 31 hari kalender per pengajuan.";return}
+ if(reason.length<10){msg.textContent="Alasan minimal 10 karakter.";return}
+ if(!confirm("Kirim pengajuan izin tidak mengajar untuk "+leaveDateID(start)+" s.d. "+leaveDateID(end)+"?"))return;
+ btn.disabled=true;msg.textContent="Mengirim pengajuan...";
+ try{
+  await api.db.rpc("submit_teacher_teaching_leave",{
+   p_leave_type:$("teachingLeaveType").value,p_start_date:start,p_end_date:end,p_reason:reason
+  });
+  $("teachingLeaveReason").value="";
+  msg.textContent="Pengajuan berhasil dikirim dan sedang menunggu persetujuan.";
+  await refreshTeachingLeave();
+ }catch(err){msg.textContent="Gagal mengirim izin: "+(err?.message||err)}
+ finally{btn.disabled=false}
+}
+async function reviewTeachingLeave(id,decision){
+ if(!teachingLeaveIsReviewer)return;
+ const target=teachingLeaveRecords.find(r=>r.id===id);
+ if(!target)return;
+ const action=decision==="DISETUJUI"?"setujui":"tolak";
+ const note=prompt("Catatan "+action+" pengajuan "+target.teacher_name+" ("+leaveDateID(target.start_date)+" – "+leaveDateID(target.end_date)+").\n"+(decision==="DITOLAK"?"Alasan penolakan wajib diisi:":"Catatan (boleh kosong):"));
+ if(note===null)return;
+ if(decision==="DITOLAK"&&note.trim().length<5){alert("Alasan penolakan wajib minimal 5 karakter.");return}
+ if(!confirm("Yakin "+action+" pengajuan ini?"))return;
+ try{
+  await api.db.rpc("review_teacher_teaching_leave",{p_request_id:id,p_decision:decision,p_review_note:note.trim()||null});
+  await refreshTeachingLeave();
+ }catch(err){alert("Gagal memproses pengajuan: "+(err?.message||err))}
+}
+async function cancelTeachingLeave(id){
+ if(!confirm("Batalkan pengajuan izin ini?"))return;
+ try{
+  await api.db.rpc("cancel_teacher_teaching_leave",{p_request_id:id});
+  await refreshTeachingLeave();
+ }catch(err){alert("Tidak dapat membatalkan pengajuan: "+(err?.message||err))}
+}
+async function initTeachingLeave(){
+ try{
+  teachingLeaveIsReviewer=await api.db.rpc("teacher_teaching_leave_can_review",{})===true;
+ }catch(err){console.warn("Gagal memeriksa kewenangan izin guru:",err)}
+ $("teachingLeaveFormArea").hidden=!profile.teacher_id;
+ if(profile.teacher_id){
+  $("teachingLeaveStart").value=todayYMD();
+  $("teachingLeaveEnd").value=todayYMD();
+  $("teachingLeaveForm").addEventListener("submit",submitTeachingLeave);
+ }
+ $("teachingLeaveFilter").onchange=renderTeachingLeave;
+ $("teachingLeaveRefresh").onclick=refreshTeachingLeave;
+ await refreshTeachingLeave();
+ if(window.location.hash==="#pengajuan-izin")$("teachingLeavePanel").scrollIntoView({block:"start",behavior:"smooth"});
 }
