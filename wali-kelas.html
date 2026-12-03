@@ -49,10 +49,10 @@
         <article class="stat"><div class="stat-head"><span>Siswa</span><span class="stat-svg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z"/></svg></span></div><div id="statStudents" class="stat-value">-</div><div class="stat-sub">Siswa aktif kelas wali</div></article>
         <article class="stat"><div class="stat-head"><span>Guru Mapel</span><span class="stat-svg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span></div><div id="statTeachers" class="stat-value">-</div><div class="stat-sub">Guru terjadwal di kelas</div></article>
         <article class="stat"><div class="stat-head"><span>Kiriman Absensi</span><span class="stat-svg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></span></div><div id="statSubmissions" class="stat-value">-</div><div class="stat-sub">Dalam rentang laporan</div></article>
-        <article class="stat"><div class="stat-head"><span>Alfa</span><span class="stat-svg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 17h.01"/></svg></span></div><div id="statAbsent" class="stat-value">-</div><div class="stat-sub">Catatan alfa dari guru</div></article>
+        <article class="stat"><div class="stat-head"><span>Alfa</span><span class="stat-svg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 17h.01"/></svg></span></div><div id="statAbsent" class="stat-value">-</div><div class="stat-sub">Catatan Alfa dari arsip lama</div></article>
       </section>
 
-      <div class="wk-note">Rekap per guru mulai tercatat setelah fitur Wali Kelas ini dipasang. Absensi lama tetap tersimpan pada sistem utama, tetapi histori sebelum pemasangan tidak dapat dipisahkan berdasarkan guru penginput.</div>
+      <div class="wk-note">Arsip pengiriman guru di bawah adalah <strong>data lama</strong>. Alfa per tatap muka baru dipisahkan dalam tabel khusus agar tidak dihitung sebagai hari Alfa rapor.</div>
 
       <section class="wk-filter">
         <input id="startDate" type="date" />
@@ -66,19 +66,35 @@
         </div>
       </section>
 
+      <section class="wk-card" id="waliMeetingPanel" style="margin-bottom:14px">
+        <div class="wk-title" style="flex-wrap:wrap;gap:10px">
+          <div><h3>Rekap Kehadiran per Tatap Muka (Baru)</h3>
+            <p id="waliMeetingInfo" style="font-size:10px;color:#5b7166;margin:5px 0 0">Mengambil catatan per pertemuan sesuai jadwal guru.</p></div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <button type="button" id="downloadWaliMeetings" class="secondary-btn" disabled>Unduh CSV Alfa TM</button>
+            <a href="absensi-siswa.html" class="primary-btn" style="text-decoration:none;padding:10px 12px">Buka Absensi Tatap Muka</a>
+          </div>
+        </div>
+        <div class="summary-table-wrap"><table class="wk-table">
+          <thead><tr><th>No</th><th>Siswa</th><th>TM Tercatat</th><th>Hadir</th><th>Terlambat</th><th>Izin</th><th>Sakit</th><th>Alfa (TM)</th><th>Tanggal Ada Alfa*</th></tr></thead>
+          <tbody id="waliMeetingRows"><tr><td colspan="9">Memuat...</td></tr></tbody>
+        </table></div>
+        <p style="font-size:10px;color:#7c6641;line-height:1.6;margin:11px 0 0">*Tanggal ada Alfa bukan otomatis jumlah hari Alfa pada rapor RDM. Perhitungan RDM tetap diverifikasi terpisah. Filter guru di atas hanya memengaruhi arsip lama, bukan tabel ini.</p>
+      </section>
+
       <section class="wk-grid">
         <article class="wk-card">
           <div class="wk-title"><h3>Guru yang Mengajar di Kelas</h3><span id="teacherInfo">-</span></div>
           <div id="teacherList" class="teacher-list"></div>
         </article>
         <article class="wk-card">
-          <div class="wk-title"><h3>Riwayat Input Absensi Guru</h3><span id="historyInfo">-</span></div>
+          <div class="wk-title"><h3>Arsip Input Guru (Lama)</h3><span id="historyInfo">-</span></div>
           <div id="historyList" class="history-list"></div>
         </article>
       </section>
 
       <section class="wk-card">
-        <div class="wk-title"><h3>Ringkasan Kehadiran per Siswa</h3><span id="summaryInfo">-</span></div>
+        <div class="wk-title"><h3>Ringkasan Arsip Kehadiran Lama</h3><span id="summaryInfo">-</span></div>
         <div class="summary-table-wrap">
           <table class="wk-table">
             <thead><tr><th>No</th><th>Siswa</th><th>Hadir</th><th>Terlambat</th><th>Izin</th><th>Sakit</th><th>Alfa</th><th>Total Catatan</th></tr></thead>
@@ -93,6 +109,6 @@
 
 <script src="config.js"></script>
 <script src="sdk-loader.js"></script>
-<script src="wali-kelas.js"></script>
+<script src="wali-kelas.js?v=20261203-alfa-per-tatap-muka-v1"></script>
 </body>
 </html>
