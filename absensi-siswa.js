@@ -39,6 +39,26 @@ function attendanceOptions(){
  $("meetingFilter").disabled=!availableMeetings.length;
  if(selectedMeeting?.schedule_id)$("meetingFilter").value=selectedMeeting.schedule_id;
 }
+
+function updateProgressForClass(classId,entries,date){
+ if(!isTeacherMode||$("attendanceDate").value!==date)return;
+ const group=scheduleGroups().find(g=>g.class_id===classId);
+ if(!group)return;
+ const ids=new Set(group.items.map(m=>m.id).filter(Boolean));
+ const relevant=(Array.isArray(entries)?entries:[]).filter(r=>ids.has(r.schedule_id));
+ if(relevant.length!==ids.size){
+   todayProgress.set(classId,{total:0,marked:0,complete:false,error:true});
+   return;
+ }
+ let total=0,marked=0;
+ for(const p of relevant){
+   meetingProgress.set(p.schedule_id,p);
+   total+=Number(p.total_students||0);
+   marked+=Number(p.marked_count||0);
+ }
+ todayProgress.set(classId,{total,marked,complete:total>0&&marked>=total,error:false});
+}
+
 async function attendanceRefreshMeetingProgress(){
  if(!selectedClass)return;
  const classId=selectedClass.class_id,date=$("attendanceDate").value;
@@ -46,7 +66,9 @@ async function attendanceRefreshMeetingProgress(){
  if(selectedClass?.class_id!==classId||$("attendanceDate").value!==date)return;
  for(const m of availableMeetings)meetingProgress.delete(m.schedule_id);
  for(const p of result)meetingProgress.set(p.schedule_id,p);
+ updateProgressForClass(classId,result,date);
  attendanceOptions();
+ renderTodayClasses();
 }
 
 
@@ -102,19 +124,43 @@ function classMomentState(group){
   return"";
 }
 
+
 async function refreshTodayProgress(){
-  todayProgress=new Map();meetingProgress=new Map();
-  if(!isTeacherMode||!api)return;
-  try{
-    const data=await api.db.rpc("get_student_meeting_progress",{p_date:$("attendanceDate").value})||[];
-    for(const item of data){
-      meetingProgress.set(item.schedule_id,item);
-      if(!todayProgress.has(item.class_id))todayProgress.set(item.class_id,{total:0,marked:0,complete:false});
-      const p=todayProgress.get(item.class_id);
-      p.total+=Number(item.total_students||0);p.marked+=Number(item.marked_count||0);
-    }
-    for(const p of todayProgress.values())p.complete=p.total>0&&p.marked>=p.total;
-  }catch(err){console.warn("Progress tatap muka gagal dimuat:",err)}
+ if(!isTeacherMode||!api)return;
+ const date=$("attendanceDate").value,groups=scheduleGroups();
+ if(!groups.length){todayProgress=new Map();meetingProgress=new Map();return}
+ // Use the SAME database progress endpoint used by the meeting selector.
+ // Old cards used a separate source and could stay 0 even after successful saves.
+ const outcomes=await Promise.allSettled(groups.map(g=>
+   api.db.rpc("get_class_student_meeting_progress",{p_class_id:g.class_id,p_date:date})
+ ));
+ if($("attendanceDate").value!==date)return;
+ const nextToday=new Map(),nextMeetings=new Map();
+ groups.forEach((g,i)=>{
+   const outcome=outcomes[i];
+   if(outcome.status!=="fulfilled"||!Array.isArray(outcome.value)){
+     nextToday.set(g.class_id,{total:0,marked:0,complete:false,error:true});
+     console.warn("Progres absensi kelas tidak terbaca:",g.class_name,
+       outcome.status==="rejected"?outcome.reason:"Respons bukan daftar");
+     return;
+   }
+   const ids=new Set(g.items.map(m=>m.id).filter(Boolean));
+   const relevant=outcome.value.filter(m=>ids.has(m.schedule_id));
+   if(relevant.length!==ids.size){
+     nextToday.set(g.class_id,{total:0,marked:0,complete:false,error:true});
+     console.warn("Jadwal dan data progres tidak cocok:",g.class_name);
+     return;
+   }
+   let total=0,marked=0;
+   for(const m of relevant){
+     nextMeetings.set(m.schedule_id,m);
+     total+=Number(m.total_students||0);
+     marked+=Number(m.marked_count||0);
+   }
+   nextToday.set(g.class_id,{total,marked,complete:total>0&&marked>=total,error:false});
+ });
+ todayProgress=nextToday;
+ meetingProgress=nextMeetings;
 }
 
 function renderTodayClasses(){
@@ -127,20 +173,24 @@ function renderTodayClasses(){
     $("todayClassList").innerHTML='<div style="font-size:9px;opacity:.85">Tidak ada kelas terjadwal.</div>';
     return;
   }
-  const unfinished=groups.filter(g=>!todayProgress.get(g.class_id)?.complete).length;
-  $("todayTeacherText").textContent=`${groups.length} kelas terjadwal · ${unfinished} kelas masih perlu diperiksa.`;
+  const unknown=groups.filter(g=>!todayProgress.has(g.class_id)||todayProgress.get(g.class_id)?.error).length;
+  const unfinished=groups.filter(g=>todayProgress.has(g.class_id)&&!todayProgress.get(g.class_id)?.error&&!todayProgress.get(g.class_id)?.complete).length;
+  $("todayTeacherText").textContent=`${groups.length} kelas terjadwal · ${unfinished} kelas belum lengkap`+
+    (unknown?" · "+unknown+" progres belum terbaca":"")+".";
+
   $("todayClassList").innerHTML=groups.map(g=>{
-    const p=todayProgress.get(g.class_id)||{total:0,marked:0,complete:false};
-    const pct=p.total?Math.round(p.marked/p.total*100):0;
+    const p=todayProgress.get(g.class_id);
+    const ready=!!p&&!p.error;
+    const pct=ready&&p.total?Math.round(p.marked/p.total*100):0;
     const times=g.items.map(x=>`${x.slot_code||x.sequence_no||""} ${String(x.start_time||"").slice(0,5)}–${String(x.end_time||"").slice(0,5)}`).join(" · ");
     const mapel=[...new Set(g.items.map(x=>x.subject_name).filter(Boolean))].join(", ");
     const active=selectedClass?.class_id===g.class_id?"active":"";
     const moment=classMomentState(g);
-    return `<button type="button" class="today-class ${active} ${p.complete?"done":""} ${moment}" data-today-class="${g.class_id}">
+    return `<button type="button" class="today-class ${active} ${ready&&p.complete?"done":""} ${moment}" data-today-class="${g.class_id}">
       <b>${esc(g.class_name)}</b>
       <small>${esc(mapel||"Mata pelajaran")} · ${esc(times)}</small>
       <div class="progress"><i style="width:${pct}%"></i></div>
-      <div class="foot"><span>${p.marked}/${p.total} tercatat</span><span>${p.complete?"SELESAI":moment==="current-class"?"SEDANG MENGAJAR":moment==="next-class"?"BERIKUTNYA":"PERLU DIISI"}</span></div>
+      <div class="foot"><span>${ready?p.marked+"/"+p.total:"—"} tercatat</span><span>${!ready?"BELUM TERBACA":p.complete?"SELESAI":moment==="current-class"?"SEDANG MENGAJAR":moment==="next-class"?"BERIKUTNYA":"PERLU DIISI"}</span></div>
     </button>`
   }).join("");
   document.querySelectorAll("[data-today-class]").forEach(b=>b.onclick=()=>{
@@ -705,6 +755,8 @@ $("saveBtn").addEventListener("click",saveAttendance);
     await loadMenu();
     await loadPersonalSchedule();
     await loadClasses();
+    // Hide a stale 8-second boot warning once initialization actually succeeded.
+    document.getElementById("absensiInlineBootNotice")?.remove();
     $("logoutBtn").addEventListener("click",async()=>{await api.auth.signOut();location.replace("index.html")})
   }catch(err){
     console.error(err);
