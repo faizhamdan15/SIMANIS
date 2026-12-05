@@ -31,7 +31,7 @@
     .today-class .foot{display:flex;justify-content:space-between;gap:6px;margin-top:6px;font-size:7px;font-weight:800}
     .teacher-hint{display:flex;gap:9px;align-items:center;border:1px solid #dfe9e4;background:#f7fbf8;border-radius:13px;padding:10px 12px;margin-bottom:14px}.teacher-hint svg{width:18px;height:18px;color:#0b7347;flex:0 0 auto}.teacher-hint b{display:block;font-size:9.5px;color:#173f30}.teacher-hint span{font-size:8px;color:#718078}
     .current-class{outline:2px solid #ffd900;outline-offset:2px}.next-class{box-shadow:inset 0 0 0 1px rgba(255,217,0,.8)}
-    .save-context{display:grid;gap:7px;flex:1;min-width:160px}.save-context strong{font-size:11px;color:#075b3a;line-height:1.5}.save-controls{display:flex;gap:8px;flex-wrap:wrap}.save-controls button{min-height:42px;white-space:nowrap;width:auto}.edit-absensi-btn{border:1px solid #8ebaa2;border-radius:9px;padding:10px 16px;background:#fff;color:#08623a;font-size:11px;font-weight:800;cursor:pointer}.edit-absensi-btn[hidden],.saved-data-jump[hidden]{display:none!important}.saved-data-jump{white-space:normal!important;line-height:1.45;max-width:100%;padding:10px 13px;border:1px solid #d4b673;border-radius:10px;color:#70500b;background:#fff9e7;font-size:10px;font-weight:800;cursor:pointer}.edit-absensi-btn:disabled{opacity:.5}.save-bar .progress-text{display:flex;align-items:center;gap:8px}.save-dot{width:8px;height:8px;border-radius:50%;background:#b7c3bd}.save-dot.good{background:#0b8b4d}.save-dot.warn{background:#e2a700}
+    .save-context{display:grid;gap:7px;flex:1;min-width:160px}.save-context strong{font-size:11px;color:#075b3a;line-height:1.5}.attendance-build-indicator{font-size:9px;font-weight:700;color:#526f60}.save-controls{display:flex;gap:8px;flex-wrap:wrap}.save-controls button{min-height:42px;white-space:nowrap;width:auto}.edit-absensi-btn{border:1px solid #8ebaa2;border-radius:9px;padding:10px 16px;background:#fff;color:#08623a;font-size:11px;font-weight:800;cursor:pointer}.edit-absensi-btn[hidden],.saved-data-jump[hidden]{display:none!important}.saved-data-jump{white-space:normal!important;line-height:1.45;max-width:100%;padding:10px 13px;border:1px solid #d4b673;border-radius:10px;color:#70500b;background:#fff9e7;font-size:10px;font-weight:800;cursor:pointer}.edit-absensi-btn:disabled{opacity:.5}.save-bar .progress-text{display:flex;align-items:center;gap:8px}.save-dot{width:8px;height:8px;border-radius:50%;background:#b7c3bd}.save-dot.good{background:#0b8b4d}.save-dot.warn{background:#e2a700}
     .absen-boot-notice{margin:0 0 14px;padding:12px 14px;border:1px solid #efd28a;background:#fff9e8;color:#6c5007;border-radius:14px;font-size:10px;line-height:1.55}
     @media(max-width:1050px){.today-class-list{grid-template-columns:repeat(2,1fr)}}
     @media(max-width:850px){.student-att-toolbar{grid-template-columns:1fr 1fr}.student-att-table-wrap{display:none}.student-att-cards{display:grid;gap:10px}.today-class-list{grid-template-columns:1fr}}
@@ -327,7 +327,7 @@
       </section>
       <section id="attendanceCards" class="student-att-cards"></section>
 
-      <div class="save-bar"><div class="save-context"><strong id="attendanceContextLabel">Pilih tanggal, kelas, dan jam.</strong><span id="saveInfo" class="progress-text"><i id="saveDot" class="save-dot"></i><span>Belum ada kelas dipilih.</span></span></div><div class="save-controls"><button id="openLastSavedAttendanceBtn" type="button" class="saved-data-jump" hidden>Lihat Absensi Tersimpan</button><button id="editAttendanceBtn" type="button" class="edit-absensi-btn" hidden>Edit Absensi</button><button id="saveBtn" type="button" class="primary-btn">Simpan Absensi</button></div></div>
+      <div class="save-bar"><div class="save-context"><strong id="attendanceContextLabel">Pilih tanggal, kelas, dan jam.</strong><small id="attendanceUiVersion" class="attendance-build-indicator">Memeriksa versi aplikasi...</small><span id="saveInfo" class="progress-text"><i id="saveDot" class="save-dot"></i><span>Belum ada kelas dipilih.</span></span></div><div class="save-controls"><button id="openLastSavedAttendanceBtn" type="button" class="saved-data-jump" hidden>Lihat Absensi Tersimpan</button><button id="editAttendanceBtn" type="button" class="edit-absensi-btn" disabled>Edit Absensi</button><button id="reloadAttendanceBtn" type="button" class="saved-data-jump" onclick="document.getElementById('reloadBtn').click()">Muat Ulang Data</button><button id="saveBtn" type="button" class="primary-btn">Simpan Absensi</button></div></div>
     </main>
   </section>
 </div>
@@ -335,6 +335,6 @@
 <!-- Cache-busting khusus diagnosis white overlay V8. -->
 <script src="config.js?v=20260927-v8"></script>
 <script src="sdk-loader.js?v=20260927-v8"></script>
-<script src="absensi-siswa.js?v=20261205-safe-edit-v6"></script>
+<script src="absensi-siswa-tatapmuka-20261205-v7.js"></script>
 </body>
 </html>
