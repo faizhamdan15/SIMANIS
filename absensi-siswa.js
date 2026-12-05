@@ -10,6 +10,7 @@ let availableMeetings = [], selectedMeeting = null;
 let isTeacherMode = false;
 
 let attendanceSavedCount=0,attendanceIsDraft=false,attendanceSaving=false,attendanceEditMode=false;
+let attendanceSavedBaseline=new Map();
 let latestSavedAttendance=null;
 async function refreshLatestSavedLink(){
   const btn=$("openLastSavedAttendanceBtn");
@@ -317,6 +318,7 @@ async function loadAttendance(){
   if(selectedMeeting?.schedule_id!==scheduleId||$("attendanceDate").value!==date)return;
   rows=data;
   attendanceSavedCount=rows.filter(r=>r.attendance_status!=="BELUM_DIABSEN").length;
+  attendanceSavedBaseline=new Map(rows.map(r=>[r.enrollment_id,JSON.stringify([r.attendance_status||"",r.arrival_time||"",Number(r.late_minutes||0),r.note||""])]));
   attendanceIsDraft=false;attendanceEditMode=false;
   renderAll();
   const label=selectedMeeting.subject_name+" · Jam "+(selectedMeeting.slot_code||selectedMeeting.sequence_no);
@@ -414,7 +416,7 @@ function updateSaveInfo(){
   setSaveMessage(attendanceIsDraft?selectedClass.class_name+" · "+marked+"/"+rows.length+" belum disimpan":selectedClass.class_name+" · "+attendanceSavedCount+"/"+rows.length+" tercatat di database"+(viewing?" · Tekan Edit Absensi untuk koreksi":""),attendanceIsDraft?"warn":attendanceSavedCount?"good":"warn");
   const disabled=!canEditMeeting();
   saveBtn.disabled=disabled;saveBtn.textContent=attendanceSavedCount>0?"Simpan Perubahan":"Simpan Absensi";
-  ["markAllPresent","markEmptyPresent","markEmptyAbsent"].forEach(id=>$(id).disabled=disabled);
+  ["markAllPresent","markEmptyPresent","markEmptyAbsent"].forEach(id=>$(id).disabled=disabled||attendanceSavedCount>0);
 }
 async function toggleEditAttendance(){
   if(!selectedClass?.can_manage||!selectedMeeting||attendanceSaving)return;
@@ -430,7 +432,7 @@ async function toggleEditAttendance(){
 function renderAll(){renderStats();renderClassInfo();renderTable();updateSaveInfo()}
 
 function markRows(mode){
-  if(!canEditMeeting())return;
+  if(!canEditMeeting()||attendanceSavedCount>0)return;
   attendanceIsDraft=true;
   attendanceNotice("Perubahan belum disimpan. Tekan tombol Simpan Absensi.","warn");
   rows.forEach(r=>{
@@ -447,11 +449,13 @@ function markRows(mode){
 
 async function saveAttendance(){
   if(!canEditMeeting())return;
-  const items=rows.filter(r=>r.attendance_status!=="BELUM_DIABSEN").map(r=>({
+  const items=rows.filter(r=>r.attendance_status!=="BELUM_DIABSEN")
+    .filter(r=>attendanceSavedCount===0||attendanceSavedBaseline.get(r.enrollment_id)!==JSON.stringify([r.attendance_status||"",r.arrival_time||"",Number(r.late_minutes||0),r.note||""]))
+    .map(r=>({
     enrollment_id:r.enrollment_id,status:r.attendance_status,arrival_time:r.arrival_time||null,
     late_minutes:Number(r.late_minutes||0),note:r.note||null
   }));
-  if(!items.length){attendanceNotice("Belum ada status absensi untuk disimpan.","warn");return}
+  if(!items.length){attendanceNotice(attendanceSavedCount>0?"Tidak ada perubahan status siswa untuk disimpan.":"Belum ada status absensi untuk disimpan.","info");return}
   const meeting=selectedMeeting,date=$("attendanceDate").value;
   attendanceSaving=true;const btn=$("saveBtn");btn.disabled=true;btn.textContent="Menyimpan...";
   attendanceNotice("Menyimpan "+items.length+" data ke Supabase...","info");
