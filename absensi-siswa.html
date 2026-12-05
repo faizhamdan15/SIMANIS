@@ -11,6 +11,11 @@
   <style>
     .student-att-toolbar{display:grid;grid-template-columns:.8fr .9fr 1.15fr .7fr;gap:10px;margin-bottom:14px}
     .student-att-toolbar input,.student-att-toolbar select{width:100%;border:1px solid #d7e2dc;border-radius:12px;padding:11px 12px;background:#fff}
+    .meeting-save-notice{padding:12px 14px;border:1px solid #d6e6dd;background:#f0f7f3;border-radius:12px;margin:0 0 12px;font-size:11px;line-height:1.55;color:#275b43;font-weight:700}
+    .meeting-save-notice[hidden]{display:none!important}
+    .meeting-save-notice.success{background:#e7f7eb;border-color:#aadab9;color:#086239}
+    .meeting-save-notice.warn{background:#fff8e7;border-color:#ead494;color:#795600}
+    .meeting-save-notice.error{background:#fff0ed;border-color:#e5aba2;color:#9d2c26}
     .class-info{display:flex;justify-content:space-between;gap:10px;align-items:center;background:#f7fbf8;border:1px solid #dfeae4;border-radius:14px;padding:12px 14px;margin-bottom:14px}
     .class-info strong{color:var(--green-950);font-size:13px}.class-info span{font-size:10px;color:var(--muted)}
     .quick-actions{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}.quick-actions button{border:1px solid #d4e1d9;background:#fff;color:var(--green-900);border-radius:10px;padding:9px 11px;font-size:10px;font-weight:800;cursor:pointer}.quick-actions .primary{background:var(--green-800);color:#fff;border-color:var(--green-800)}.quick-actions button:disabled{opacity:.5;cursor:not-allowed}
@@ -229,6 +234,7 @@
         <select id="statusFilter"><option value="">Semua Status</option><option value="BELUM_DIABSEN">Belum Diabsen</option><option value="HADIR">Hadir</option><option value="TERLAMBAT">Terlambat</option><option value="IZIN">Izin</option><option value="SAKIT">Sakit</option><option value="ALFA">Alfa</option></select>
       </section>
 
+      <div id="meetingSaveNotice" class="meeting-save-notice info" role="status" aria-live="polite" hidden></div>
       <div id="classInfo" class="class-info"><div><strong>Pilih kelas untuk mulai absensi</strong><br><span>Daftar kelas menyesuaikan hak akses akun.</span></div></div>
       <p class="student-sort-label" style="font-size:11px;color:#587363;margin:6px 0 14px">Urutan daftar: <strong>Nama Siswa (A–Z)</strong>. Nomor absen tetap mengikuti data kelas.</p>
 
@@ -329,6 +335,6 @@
 <!-- Cache-busting khusus diagnosis white overlay V8. -->
 <script src="config.js?v=20260927-v8"></script>
 <script src="sdk-loader.js?v=20260927-v8"></script>
-<script src="absensi-siswa.js?v=20261203-tatap-muka-v1"></script>
+<script src="absensi-siswa.js?v=20261205-fix-data-tersimpan-v2"></script>
 </body>
 </html>
