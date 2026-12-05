@@ -9,7 +9,7 @@ let meetingProgress = new Map();
 let availableMeetings = [], selectedMeeting = null;
 let isTeacherMode = false;
 
-let attendanceSavedCount=0,attendanceIsDraft=false,attendanceSaving=false;
+let attendanceSavedCount=0,attendanceIsDraft=false,attendanceSaving=false,attendanceEditMode=false;
 function attendanceRemembered(){
  try{
   const obj=JSON.parse(localStorage.getItem("SIMANIS_LAST_TATAPMUKA_"+String(profile?.id||""))||"null");
@@ -243,7 +243,7 @@ async function chooseClass(id){
 }
 
 async function loadMeetings(){
-  availableMeetings=[];selectedMeeting=null;rows=[];attendanceSavedCount=0;attendanceIsDraft=false;
+  availableMeetings=[];selectedMeeting=null;rows=[];attendanceSavedCount=0;attendanceIsDraft=false;attendanceEditMode=false;
   $("meetingFilter").disabled=true;
   $("meetingFilter").innerHTML='<option value="">Memuat tatap muka...</option>';
   const date=$("attendanceDate").value,classId=selectedClass?.class_id;
@@ -286,7 +286,7 @@ async function loadAttendance(){
   if(selectedMeeting?.schedule_id!==scheduleId||$("attendanceDate").value!==date)return;
   rows=data;
   attendanceSavedCount=rows.filter(r=>r.attendance_status!=="BELUM_DIABSEN").length;
-  attendanceIsDraft=false;
+  attendanceIsDraft=false;attendanceEditMode=false;
   renderAll();
   const label=selectedMeeting.subject_name+" · Jam "+(selectedMeeting.slot_code||selectedMeeting.sequence_no);
   attendanceNotice(attendanceSavedCount?
@@ -338,11 +338,12 @@ function renderClassInfo(){
     ' · 1 Alfa = 1 tatap muka. Data harian lama tetap terpisah.</span></div><span>'+esc($("attendanceDate").value)+'</span>';
 }
 
-function rowControls(r){const disabled=selectedClass?.can_manage&&selectedMeeting?"":"disabled";const status=r.attendance_status||"BELUM_DIABSEN";return `<select data-field="status" data-id="${r.enrollment_id}" ${disabled}>${statusOptions(status)}</select>`}
+function canEditMeeting(){return !!selectedClass?.can_manage&&!!selectedMeeting&&!attendanceSaving&&(!attendanceSavedCount||attendanceEditMode)}
+function rowControls(r){const disabled=canEditMeeting()?"":"disabled";const status=r.attendance_status||"BELUM_DIABSEN";return `<select data-field="status" data-id="${r.enrollment_id}" ${disabled}>${statusOptions(status)}</select>`}
 function renderTable(){
   const data=filteredRows();
   if(!data.length){$("attendanceBody").innerHTML='<tr><td colspan="7"><div class="empty-state">Tidak ada siswa yang cocok.</div></td></tr>';$("attendanceCards").innerHTML='<div class="empty-state">Tidak ada siswa yang cocok.</div>';return}
-  const disabled=selectedClass?.can_manage&&selectedMeeting?"":"disabled";
+  const disabled=canEditMeeting()?"":"disabled";
   $("attendanceBody").innerHTML=data.map((r,i)=>`<tr><td>${r.roll_number??"-"}</td><td><div class="student-name">${esc(r.full_name)}</div><div class="student-sub">NIS ${esc(r.nis||"-")} · NISN ${esc(r.nisn||"-")}</div></td><td>${esc(r.gender||"-")}</td><td>${rowControls(r)}<div style="margin-top:4px"><span class="st-badge st-${r.attendance_status}">${statusLabel(r.attendance_status)}</span></div></td><td><input data-field="arrival" data-id="${r.enrollment_id}" type="time" value="${esc(r.arrival_time||"")}" ${disabled}></td><td><input data-field="late" data-id="${r.enrollment_id}" type="number" min="0" value="${Number(r.late_minutes||0)}" style="width:70px" ${disabled}></td><td><input data-field="note" data-id="${r.enrollment_id}" type="text" value="${esc(r.note||"")}" placeholder="Catatan" ${disabled}></td></tr>`).join("");
   $("attendanceCards").innerHTML=data.map((r,i)=>`<article class="student-att-card"><div class="top"><div><h4>${esc(r.full_name)}</h4><p>No. ${r.roll_number??"-"} · NIS ${esc(r.nis||"-")}</p></div><span class="st-badge st-${r.attendance_status}">${statusLabel(r.attendance_status)}</span></div><div class="fields"><label><span>Status</span>${rowControls(r)}</label><label><span>Jam Datang</span><input data-field="arrival" data-id="${r.enrollment_id}" type="time" value="${esc(r.arrival_time||"")}" ${disabled}></label><label><span>Terlambat (menit)</span><input data-field="late" data-id="${r.enrollment_id}" type="number" min="0" value="${Number(r.late_minutes||0)}" ${disabled}></label><label class="full"><span>Catatan</span><input data-field="note" data-id="${r.enrollment_id}" type="text" value="${esc(r.note||"")}" ${disabled}></label></div></article>`).join("");
   bindRowInputs()
@@ -352,6 +353,7 @@ function bindRowInputs(){
     const evt=el.tagName==="SELECT"?"change":"input";
     el.addEventListener(evt,()=>{
       const r=rows.find(x=>x.enrollment_id===el.dataset.id);if(!r)return;
+      if(!canEditMeeting())return;
       const f=el.dataset.field;
       attendanceIsDraft=true;
       attendanceNotice("Perubahan pada formulir ini BELUM DISIMPAN. Tekan Simpan Absensi.","warn");
@@ -369,19 +371,34 @@ function bindRowInputs(){
 }
 function setSaveMessage(text,state=""){const outer=$("saveInfo"),dot=$("saveDot");const span=outer.querySelector("span");if(span)span.textContent=text;dot.className="save-dot"+(state?" "+state:"")}
 function updateSaveInfo(){
-  if(!selectedClass||!selectedMeeting){setSaveMessage("Pilih kelas dan tatap muka terlebih dahulu.","warn");$("saveBtn").disabled=true;$("markAllPresent").disabled=true;$("markEmptyPresent").disabled=true;$("markEmptyAbsent").disabled=true;return}
+  const editBtn=$("editAttendanceBtn"),saveBtn=$("saveBtn"),context=$("attendanceContextLabel");
+  const valid=!!selectedClass&&!!selectedMeeting;
+  const allowed=valid&&!!selectedClass.can_manage;
+  if(context)context.textContent=valid?"Tanggal "+$("attendanceDate").value+" · "+selectedClass.class_name+" · "+selectedMeeting.subject_name+" · Jam "+(selectedMeeting.slot_code||selectedMeeting.sequence_no):"Pilih tanggal, kelas dan jam tatap muka."; 
+  if(editBtn){editBtn.hidden=!allowed;editBtn.disabled=!allowed||attendanceSaving;editBtn.textContent=attendanceEditMode?"Batalkan Edit":"Edit Absensi";}
+  if(!valid){setSaveMessage("Pilih kelas dan tatap muka terlebih dahulu.","warn");saveBtn.disabled=true;["markAllPresent","markEmptyPresent","markEmptyAbsent"].forEach(id=>$(id).disabled=true);return;}
   const marked=rows.filter(r=>r.attendance_status!=="BELUM_DIABSEN").length;
-  setSaveMessage(attendanceIsDraft
-    ? selectedClass.class_name+" · "+marked+"/"+rows.length+" siswa · PERUBAHAN BELUM DISIMPAN"
-    : selectedClass.class_name+" · "+attendanceSavedCount+"/"+rows.length+" sudah tercatat di database",
-    attendanceIsDraft?"warn":attendanceSavedCount?"good":"warn");
-  const disabled=!selectedClass.can_manage||!selectedMeeting||attendanceSaving;
-  $("saveBtn").disabled=disabled;$("markAllPresent").disabled=disabled;$("markEmptyPresent").disabled=disabled;$("markEmptyAbsent").disabled=disabled
+  const viewing=attendanceSavedCount>0&&!attendanceEditMode;
+  setSaveMessage(attendanceIsDraft?selectedClass.class_name+" · "+marked+"/"+rows.length+" belum disimpan":selectedClass.class_name+" · "+attendanceSavedCount+"/"+rows.length+" tercatat di database"+(viewing?" · Tekan Edit Absensi untuk koreksi":""),attendanceIsDraft?"warn":attendanceSavedCount?"good":"warn");
+  const disabled=!canEditMeeting();
+  saveBtn.disabled=disabled;saveBtn.textContent=attendanceSavedCount>0?"Simpan Perubahan":"Simpan Absensi";
+  ["markAllPresent","markEmptyPresent","markEmptyAbsent"].forEach(id=>$(id).disabled=disabled);
+}
+async function toggleEditAttendance(){
+  if(!selectedClass?.can_manage||!selectedMeeting||attendanceSaving)return;
+  if(attendanceEditMode){
+    if(attendanceIsDraft&&!confirm("Batalkan perubahan yang belum disimpan dan muat ulang data asli dari Supabase?"))return;
+    try{await loadAttendance()}catch(err){attendanceNotice("Gagal membatalkan edit: "+(err.message||err),"error")}
+    return;
+  }
+  attendanceEditMode=true;
+  attendanceNotice("MODE EDIT AKTIF. Tanggal "+$("attendanceDate").value+" · "+selectedClass.class_name+" · "+selectedMeeting.subject_name+" · Jam "+(selectedMeeting.slot_code||selectedMeeting.sequence_no)+". Koreksi status siswa lalu tekan Simpan Perubahan.","warn");
+  renderAll();
 }
 function renderAll(){renderStats();renderClassInfo();renderTable();updateSaveInfo()}
 
 function markRows(mode){
-  if(!selectedClass?.can_manage||!selectedMeeting)return;
+  if(!canEditMeeting())return;
   attendanceIsDraft=true;
   attendanceNotice("Perubahan belum disimpan. Tekan tombol Simpan Absensi.","warn");
   rows.forEach(r=>{
@@ -397,7 +414,7 @@ function markRows(mode){
 
 
 async function saveAttendance(){
-  if(!selectedClass?.can_manage||!selectedMeeting||attendanceSaving)return;
+  if(!canEditMeeting())return;
   const items=rows.filter(r=>r.attendance_status!=="BELUM_DIABSEN").map(r=>({
     enrollment_id:r.enrollment_id,status:r.attendance_status,arrival_time:r.arrival_time||null,
     late_minutes:Number(r.late_minutes||0),note:r.note||null
@@ -431,7 +448,7 @@ async function saveAttendance(){
     if(selectedMeeting?.schedule_id===meeting.schedule_id&&$("attendanceDate").value===date){
       rows=verified;
       attendanceSavedCount=verified.filter(r=>r.attendance_status!=="BELUM_DIABSEN").length;
-      attendanceIsDraft=false;
+      attendanceIsDraft=false;attendanceEditMode=false;
       renderAll();
     }
     attendanceNotice("✓ BERHASIL DISIMPAN DAN DIVERIFIKASI: "+count+" siswa · "+
@@ -737,6 +754,7 @@ $("reloadBtn").addEventListener("click",async()=>{
   }catch(err){attendanceNotice("Gagal memuat ulang: "+(err.message||err),"error")}
 });
 $("saveBtn").addEventListener("click",saveAttendance);
+$("editAttendanceBtn").addEventListener("click",toggleEditAttendance);
 
 (async function boot(){
   try{
