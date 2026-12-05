@@ -10,6 +10,37 @@ let availableMeetings = [], selectedMeeting = null;
 let isTeacherMode = false;
 
 let attendanceSavedCount=0,attendanceIsDraft=false,attendanceSaving=false,attendanceEditMode=false;
+let latestSavedAttendance=null;
+async function refreshLatestSavedLink(){
+  const btn=$("openLastSavedAttendanceBtn");
+  if(!btn)return;
+  btn.hidden=true;latestSavedAttendance=null;
+  if(!selectedClass||!selectedMeeting||attendanceSavedCount>0)return;
+  const classId=selectedClass.class_id,meetingId=selectedMeeting.schedule_id,date=$("attendanceDate").value;
+  try{
+    const result=await api.db.rpc("get_latest_student_meeting_attendance",{p_class_id:classId})||[];
+    if(selectedClass?.class_id!==classId||selectedMeeting?.schedule_id!==meetingId||$("attendanceDate").value!==date||attendanceSavedCount>0)return;
+    if(!Array.isArray(result)||!result.length)return;
+    const item=result[0];
+    latestSavedAttendance=item;
+    btn.textContent="Buka absensi tersimpan: "+item.attendance_date+" · "+item.subject_name+" · Jam "+item.slot_code+" ("+item.marked_count+" siswa)";
+    btn.hidden=false;
+  }catch(err){console.warn("Tidak dapat menemukan absensi sebelumnya:",err)}
+}
+async function openLatestSavedAttendance(){
+  const item=latestSavedAttendance;
+  if(!item||!selectedClass)return;
+  const classId=selectedClass.class_id;
+  if(attendanceIsDraft&&!confirm("Ada perubahan yang belum disimpan. Buka data tersimpan dan batalkan perubahan?"))return;
+  $("attendanceDate").value=item.attendance_date;
+  try{localStorage.setItem("SIMANIS_LAST_TATAPMUKA_"+String(profile?.id||""),
+    JSON.stringify({date:item.attendance_date,class_id:classId,schedule_id:item.schedule_id}));}
+  catch(err){console.warn("Pilihan tanggal tidak bisa diingat:",err)}
+  $("classFilter").value=classId;
+  try{await refreshTodayProgress();await chooseClass(classId);renderTodayClasses();}
+  catch(err){attendanceNotice("Gagal membuka absensi tersimpan: "+(err.message||err),"error")}
+}
+
 function attendanceRemembered(){
  try{
   const obj=JSON.parse(localStorage.getItem("SIMANIS_LAST_TATAPMUKA_"+String(profile?.id||""))||"null");
@@ -294,6 +325,7 @@ async function loadAttendance(){
     ". Absensi jam pelajaran lain disimpan terpisah.":
     "Belum ada absensi tersimpan pada "+label+". Pilih jam lain untuk melihat data yang sudah dicatat.",
     attendanceSavedCount?"success":"info");
+  void refreshLatestSavedLink();
 }
 // Pengurutan nama A–Z menggunakan aturan bahasa Indonesia.
 const studentAttendanceCollator=new Intl.Collator("id-ID",{sensitivity:"base",numeric:true,ignorePunctuation:true});
@@ -755,6 +787,7 @@ $("reloadBtn").addEventListener("click",async()=>{
 });
 $("saveBtn").addEventListener("click",saveAttendance);
 $("editAttendanceBtn").addEventListener("click",toggleEditAttendance);
+$("openLastSavedAttendanceBtn").addEventListener("click",openLatestSavedAttendance);
 
 (async function boot(){
   try{
