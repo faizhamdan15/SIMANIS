@@ -484,6 +484,7 @@ async function saveAttendance(){
     if(selectedMeeting?.schedule_id===meeting.schedule_id&&$("attendanceDate").value===date){
       rows=verified;
       attendanceSavedCount=verified.filter(r=>r.attendance_status!=="BELUM_DIABSEN").length;
+      attendanceSavedBaseline=new Map(verified.map(r=>[r.enrollment_id,JSON.stringify([r.attendance_status||"",r.arrival_time||"",Number(r.late_minutes||0),r.note||""])]));
       attendanceIsDraft=false;attendanceEditMode=false;
       renderAll();
     }
