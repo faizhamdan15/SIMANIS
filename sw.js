@@ -1,4 +1,4 @@
-const VERSION="simanis-public-v2.3-security";
+const VERSION="simanis-public-v2.4-attendance-refresh";
 const SHELL_CACHE=`${VERSION}-shell`;
 const RUNTIME_CACHE=`${VERSION}-runtime`;
 
