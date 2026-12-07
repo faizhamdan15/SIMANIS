@@ -170,57 +170,111 @@ function updateBulkPanel(){
   }
 }
 
-function qrDataURL(token){
+function qrDataURL(token,pixels=600){
+  if(!token||typeof QRCode==="undefined")throw new Error("Kode kartu atau generator QR tidak tersedia.");
   const tmp=document.createElement("div");
-  tmp.style.cssText="position:fixed;left:-99999px;top:-99999px;width:320px;height:320px;background:#fff";
+  tmp.style.cssText="position:fixed;left:-99999px;top:-99999px;width:"+pixels+"px;height:"+pixels+"px;background:#fff";
   document.body.appendChild(tmp);
   try{
-    new QRCode(tmp,{text:token,width:320,height:320,correctLevel:QRCode.CorrectLevel.M});
+    new QRCode(tmp,{text:token,width:pixels,height:pixels,correctLevel:QRCode.CorrectLevel.M});
     const canvas=tmp.querySelector("canvas");
     if(canvas)return canvas.toDataURL("image/png");
     const img=tmp.querySelector("img");
-    return img?.src||"";
-  }finally{
-    setTimeout(()=>tmp.remove(),0);
-  }
+    if(img?.src)return img.src;
+    throw new Error("QR tidak berhasil digambar.");
+  }finally{tmp.remove()}
 }
-
 function bulkPrint(){
-  if(!isSuperAdmin()){alert("Fitur cetak massal khusus SUPER_ADMIN.");return}
-
+  if(!isSuperAdmin()){alert("Cetak massal hanya untuk SUPER_ADMIN.");return}
   const active=teachers.filter(t=>cards.get(t.teacher_id)?.is_active);
-  if(!active.length){alert("Belum ada kartu guru aktif untuk dicetak.");return}
-
+  if(!active.length){alert("Tidak ada kartu guru aktif.");return}
   const popup=window.open("","_blank");
-  if(!popup){alert("Popup diblokir browser. Izinkan popup untuk mencetak kartu massal.");return}
-
-  const logoUrl=new URL("logo.png",location.href).href;
-  const cardsHtml=active.map(t=>{
-    const c=cards.get(t.teacher_id);
-    const qr=qrDataURL(c.card_token);
-    return `<article class="card">
-      <div class="identity">
-        <div class="brand"><img src="${logoUrl}" alt=""><div><b>MA NURUL ISLAM</b><span>KARTU GURU • SIMANIS</span></div></div>
-        <h2 class="${String(t.teacher_name||"").length>38?"name-vlong":String(t.teacher_name||"").length>26?"name-long":""}">${esc(t.teacher_name)}</h2>
-        <p>Kode Guru: <b>${esc(t.teacher_code||"-")}</b></p>
-        ${t.nip?`<p>NIP: ${esc(t.nip)}</p>`:""}
-        <small>Kartu Absensi Guru</small>
-      </div>
-      <div class="qr"><img src="${qr}" alt="QR"><span>SCAN ABSENSI</span></div>
-    </article>`;
-  }).join("");
-
-  popup.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Kartu Guru SIMANIS</title>
-  <style>
-    *{box-sizing:border-box}body{margin:0;padding:8mm;font-family:Arial,sans-serif;background:#fff;color:#fff}
-    .sheet{display:grid;grid-template-columns:86mm 86mm;gap:5mm 7mm;justify-content:center}
-    .card{width:86mm;height:54mm;border-radius:3mm;padding:5mm;background:linear-gradient(135deg,#075b3a,#0b7347);display:grid;grid-template-columns:1fr 29mm;gap:4mm;align-items:center;break-inside:avoid;page-break-inside:avoid;overflow:hidden;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-    .brand{display:flex;align-items:center;gap:2.3mm;margin-bottom:4mm}.brand img{width:8mm;height:8mm;object-fit:contain;background:#fff;border-radius:50%;padding:.6mm}.brand b{display:block;font-size:8pt}.brand span{display:block;font-size:5.5pt;opacity:.78;margin-top:.5mm;letter-spacing:.4px}
-    h2{font-size:12.5pt;line-height:1.12;margin:0 0 2mm;min-height:14mm;display:flex;align-items:flex-start;white-space:normal;overflow:visible;word-break:normal;overflow-wrap:anywhere}h2.name-long{font-size:11.2pt;line-height:1.08}h2.name-vlong{font-size:9.8pt;line-height:1.06}p{font-size:7pt;margin:.7mm 0;opacity:.92}small{display:block;font-size:6pt;margin-top:2mm;opacity:.72}
-    .qr{background:#fff;border-radius:2.5mm;padding:2mm;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#075b3a}.qr img{width:25mm;height:25mm;display:block}.qr span{font-size:5pt;font-weight:700;margin-top:1mm;letter-spacing:.3px}
-    @page{size:A4 portrait;margin:8mm}@media print{body{padding:0}.sheet{gap:5mm 7mm}}
-  </style></head><body><div class="sheet">${cardsHtml}</div><script>window.onload=()=>setTimeout(()=>window.print(),250)<\/script></body></html>`);
-  popup.document.close();
+  if(!popup){alert("Izinkan pop-up SIMANIS untuk mencetak kartu.");return}
+  try{
+    const cardsHtml=active.map(t=>{
+      const qr=qrDataURL(cards.get(t.teacher_id).card_token,600);
+      const name=String(t.teacher_name||"");
+      const cls=name.length>40?"vlong":name.length>26?"long":"";
+      return '<article class="card"><div class="qr"><img src="'+qr+'" alt="QR kartu guru"></div><h2 class="'+cls+'">'+esc(name)+'</h2></article>';
+    }).join("");
+    popup.document.write('<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Cetak Kartu Absensi Guru - SIMANIS</title><style>'+
+      '*{box-sizing:border-box}body{padding:0;margin:0;background:#fff;font-family:Arial,sans-serif;color:#05442c}'+
+      '.sheet{display:grid;grid-template-columns:repeat(3,54mm);gap:4mm 6mm;justify-content:center}'+
+      '.card{width:54mm;height:86mm;overflow:hidden;position:relative;break-inside:avoid;page-break-inside:avoid;'+
+       'border:0.65mm solid #d7b345;border-radius:2mm;background:#fff;display:flex;flex-direction:column;align-items:center;'+
+       '-webkit-print-color-adjust:exact;print-color-adjust:exact}'+
+      '.card:before{content:"";position:absolute;top:0;left:0;right:0;height:14mm;border-bottom:1mm solid #dab043;'+
+       'border-radius:0 0 48% 48%;background:linear-gradient(120deg,#053b2a,#07804e)}'+
+      '.card:after{content:"";position:absolute;bottom:-3mm;left:-5mm;right:-5mm;height:12mm;'+
+       'border-top:1mm solid #dbb540;background:linear-gradient(120deg,#066540,#043b29);transform:rotate(-3deg)}'+
+      '.qr{z-index:1;margin-top:18mm;width:43mm;height:43mm;background:white;padding:2mm;border:.35mm solid #e3e9e2;'+
+       'border-radius:2mm;display:grid;place-items:center}'+
+      '.qr img{display:block;width:100%;height:100%;image-rendering:pixelated}'+
+      'h2{position:relative;z-index:1;font-size:14pt;line-height:1.13;margin:5mm 3mm 0;max-width:48mm;'+
+       'font-weight:900;text-align:center;overflow-wrap:anywhere}h2.long{font-size:11pt}h2.vlong{font-size:9.5pt}'+
+      '@page{size:A4 portrait;margin:8mm}@media print{body{margin:0;padding:0}}'+
+      '</style></head><body><div class="sheet">'+cardsHtml+'</div><script>'+
+      'window.addEventListener("load",()=>setTimeout(()=>window.print(),300))<\/script></body></html>');
+    popup.document.close();
+  }catch(e){popup.close();alert("Cetak kartu gagal: "+(e.message||e))}
+}
+/* A true, machine-readable token QR is composed into a 600-DPI print file;
+   the credential stays in the logged-in browser and is not sent to another service. */
+async function downloadTeacherCardHD(){
+  if(!currentCardTeacherId)return;
+  const teacher=teachers.find(t=>t.teacher_id===currentCardTeacherId);
+  const card=cards.get(currentCardTeacherId);
+  if(!teacher||!card?.is_active){alert("Kartu tidak aktif.");return}
+  const W=1276,H=2032;
+  const canvas=document.createElement("canvas");canvas.width=W;canvas.height=H;
+  const ctx=canvas.getContext("2d",{alpha:false});
+  if(!ctx)throw new Error("Canvas tidak tersedia pada perangkat.");
+  ctx.fillStyle="#fff";ctx.fillRect(0,0,W,H);
+  ctx.strokeStyle="#d7af39";ctx.lineWidth=17;ctx.strokeRect(10,10,W-20,H-20);
+  const top=ctx.createLinearGradient(0,0,W,330);
+  top.addColorStop(0,"#043c2b");top.addColorStop(1,"#087c4d");
+  ctx.fillStyle=top;ctx.beginPath();ctx.moveTo(18,18);ctx.lineTo(W-18,18);ctx.lineTo(W-18,310);
+  ctx.quadraticCurveTo(W/2,465,18,310);ctx.closePath();ctx.fill();
+  ctx.strokeStyle="#d7af39";ctx.lineWidth=14;ctx.beginPath();ctx.moveTo(18,310);
+  ctx.quadraticCurveTo(W/2,465,W-18,310);ctx.stroke();
+  const qrSrc=qrDataURL(card.card_token,960);
+  const qr=new Image();
+  await new Promise((resolve,reject)=>{qr.onload=resolve;qr.onerror=()=>reject(new Error("QR tidak dapat dimuat."));qr.src=qrSrc});
+  const qrSize=880,qrX=(W-qrSize)/2,qrY=470;
+  ctx.fillStyle="#fff";ctx.fillRect(qrX-18,qrY-18,qrSize+36,qrSize+36);
+  ctx.imageSmoothingEnabled=false;ctx.drawImage(qr,qrX,qrY,qrSize,qrSize);
+  ctx.imageSmoothingEnabled=true;
+  const name=String(teacher.teacher_name||"GURU").toUpperCase();
+  let fontSize=name.length>47?52:name.length>28?62:77;
+  ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillStyle="#074b30";
+  const maxTextWidth=1090;
+  let lines=[];
+  for(;fontSize>=44;fontSize-=2){
+    ctx.font="900 "+fontSize+"px Arial, sans-serif";
+    const words=name.split(/\s+/);lines=[];let line="";
+    for(const word of words){
+      const candidate=line?line+" "+word:word;
+      if(line&&ctx.measureText(candidate).width>maxTextWidth){lines.push(line);line=word}
+      else line=candidate;
+    }
+    if(line)lines.push(line);
+    if(lines.length<=3&&lines.every(x=>ctx.measureText(x).width<=maxTextWidth))break;
+  }
+  const lineHeight=fontSize*1.21,midY=1585;
+  for(let i=0;i<lines.length;i++)
+    ctx.fillText(lines[i],W/2,midY+(i-(lines.length-1)/2)*lineHeight);
+  const bottom=ctx.createLinearGradient(0,1770,W,2032);
+  bottom.addColorStop(0,"#087b4b");bottom.addColorStop(1,"#043c2b");
+  ctx.fillStyle=bottom;ctx.beginPath();ctx.moveTo(0,1815);
+  ctx.quadraticCurveTo(W/2,1745,W,1810);ctx.lineTo(W,2032);ctx.lineTo(0,2032);ctx.closePath();ctx.fill();
+  ctx.strokeStyle="#d7af39";ctx.lineWidth=12;ctx.beginPath();ctx.moveTo(0,1815);
+  ctx.quadraticCurveTo(W/2,1745,W,1810);ctx.stroke();
+  canvas.toBlob(blob=>{
+    if(!blob){alert("PNG gagal dibuat.");return}
+    const url=URL.createObjectURL(blob),a=document.createElement("a");
+    a.href=url;a.download="SIMANIS_KARTU_GURU_"+name.replace(/[^A-Z0-9]+/g,"_").slice(0,40)+"_54x86mm_600dpi.png";
+    document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),15000);
+  },"image/png");
 }
 
 async function issueAllMissing(){
@@ -306,13 +360,15 @@ async function revokeCard(id){
   }catch(e){alert("Gagal memblokir kartu: "+e.message)}
 }
 
+let currentCardTeacherId=null;
 function showCard(id){
   const t=teachers.find(x=>x.teacher_id===id);
   const c=cards.get(id);
   if(!t||!c?.is_active)return;
 
+  currentCardTeacherId=id;
   $("cardName").textContent=t.teacher_name;
-  $("cardMeta").textContent=`Kode ${t.teacher_code||"-"}`;
+  $("cardName").className=String(t.teacher_name||"").length>40?"name-vlong":String(t.teacher_name||"").length>26?"name-long":"";
   $("qrBox").innerHTML="";
   new QRCode($("qrBox"),{text:c.card_token,width:320,height:320,correctLevel:QRCode.CorrectLevel.M});
   $("cardModal").classList.remove("hidden");
